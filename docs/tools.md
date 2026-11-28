@@ -779,11 +779,11 @@ Average over all 223 trains, segment speed: 26.38min, 42.67km/h
 # [`bfs/`](/src/bfs): Shortest Path Related Tools
 ### [`shortest_path.py`](/src/bfs/shortest_path.py): Find the shortest path between two stations
 ```
-usage: shortest_path.py [-h] [-d {time,station,distance,fare}] [-k NUM_PATH] [--exclude-next-day] [-i INCLUDE_LINES | -x EXCLUDE_LINES] [--exclude-virtual] [--exclude-edge] [--include-express] [--exclude-single]
+usage: shortest_path.py [-h] [-d {time,recommended,station,distance,fare}] [-k NUM_PATH] [--exclude-next-day] [-i INCLUDE_LINES | -x EXCLUDE_LINES] [--exclude-virtual] [--exclude-edge] [--include-express] [--exclude-single]
 
 options:
   -h, --help            show this help message and exit
-  -d, --data-source {time,station,distance,fare}
+  -d, --data-source {time,recommended,station,distance,fare}
                         Shortest path criteria
   -k, --num-path NUM_PATH
                         Show first k path
@@ -802,7 +802,13 @@ Distance and station-count modes use Yen's loopless-path algorithm over the stat
 the shortest-path search: physical edge lengths are used for `distance`, while every traversed edge has cost 1
 for `station`. Parallel edges on different lines remain distinct alternatives.
 
-The argument `-k` specifies the number of routes to find in `time`, `distance`, and `station` modes.
+Recommended mode trades a little time for fewer transfers. It collects the first K time-mode paths, plus, for every
+transfer budget below the fastest path's transfer count, the shortest-distance static path within that budget
+resolved to trains from the same departure time (paths that only finish on the next service day are dropped).
+Candidates are ranked by `total minutes + penalty × transfers` (a virtual transfer counts as two, as in time-mode
+tie-breaking), where `penalty = clamp(ceil(0.15 × fastest duration), 3, 10)` minutes; ties keep the fastest path first.
+
+The argument `-k` specifies the number of routes to find in `time`, `recommended`, `distance`, and `station` modes.
 Fare mode continues to return a single route. If the departure-time prompt is left empty in a static mode,
 minimum/maximum timetable realizations are reported separately for each of the K ranked static routes.
 

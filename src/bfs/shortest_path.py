@@ -11,6 +11,7 @@ from datetime import date, time
 from src.bfs.avg_shortest_time import all_time_bfs, shortest_path_args, PathInfo, path_shorthand
 from src.bfs.bfs import BFSResult, Path, BFSOptions
 from src.bfs.k_shortest_path import k_shortest_path, KBFSOptions
+from src.bfs.recommended_path import recommended_path
 from src.city.ask_for_city import ask_for_city, ask_for_station_pair, ask_for_date, ask_for_time
 from src.city.city import City
 from src.city.line import Line
@@ -138,7 +139,7 @@ def get_kth_path(
     city, start, end, train_dict, through_dict = ask_for_shortest_path(args, existing_city=existing_city)
     start_date, start_time, start_day = ask_for_shortest_time(
         args, city, start[0], end[0], train_dict, through_dict,
-        allow_empty=(args.data_source != "time")
+        allow_empty=(args.data_source not in ["time", "recommended"])
     )
     lines = city.lines
     virtual_transfers = city.virtual_transfers if not args.exclude_virtual else {}
@@ -154,6 +155,21 @@ def get_kth_path(
                 exclude_edge=args.exclude_edge, include_express=args.include_express
             )
         ))
+        if len(results) == 0:
+            print("Unreachable!")
+            sys.exit(0)
+    elif args.data_source == "recommended":
+        if args.exclude_next_day:
+            print("Warning: --exclude-next-day ignored in recommended mode.")
+        graph = get_dist_graph(
+            city, include_lines=args.include_lines, exclude_lines=args.exclude_lines,
+            include_virtual=(not args.exclude_virtual), include_circle=(not args.exclude_single)
+        )
+        results = recommended_path(
+            city, train_dict, through_dict, graph, start[0], end[0], start_date, start_time, start_day,
+            args.num_path or 1, virtual_transfers=(not args.exclude_virtual),
+            exclude_edge=args.exclude_edge, include_express=args.include_express
+        )
         if len(results) == 0:
             print("Unreachable!")
             sys.exit(0)
@@ -218,7 +234,7 @@ def get_kth_path(
 def main() -> None:
     """ Main function """
     parser = argparse.ArgumentParser()
-    parser.add_argument("-d", "--data-source", choices=["time", "station", "distance", "fare"],
+    parser.add_argument("-d", "--data-source", choices=["time", "recommended", "station", "distance", "fare"],
                         default="time", help="Shortest path criteria")
     parser.add_argument("-k", "--num-path", type=int, help="Show first k path")
     parser.add_argument("--exclude-next-day", action="store_true",
