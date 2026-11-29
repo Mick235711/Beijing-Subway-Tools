@@ -803,10 +803,12 @@ the shortest-path search: physical edge lengths are used for `distance`, while e
 for `station`. Parallel edges on different lines remain distinct alternatives.
 
 Recommended mode trades a little time for fewer transfers. It collects the first K time-mode paths, plus, for every
-transfer budget below the fastest path's transfer count, the shortest-distance static path within that budget
-resolved to trains from the same departure time (paths that only finish on the next service day are dropped).
+transfer budget below the fastest path's transfer count, the three shortest static paths within that budget (weighted
+by the minimal timetable ride time between stops plus transfer walking time), each resolved to trains from the same
+departure time; the earliest arrival for each transfer count and any path scoring strictly better than the fastest one
+are kept, at most three in total (paths that only finish on the next service day are dropped).
 Candidates are ranked by `total minutes + penalty × transfers` (a virtual transfer counts as two, as in time-mode
-tie-breaking), where `penalty = clamp(ceil(0.15 × fastest duration), 3, 10)` minutes; ties keep the fastest path first.
+tie-breaking), where `penalty = max(ceil(0.15 × fastest duration), 3)` minutes; ties prefer fewer transfers, then the faster path.
 
 The argument `-k` specifies the number of routes to find in `time`, `recommended`, `distance`, and `station` modes.
 Fare mode continues to return a single route. If the departure-time prompt is left empty in a static mode,
