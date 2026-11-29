@@ -817,6 +817,9 @@ The argument `-k` specifies the number of routes to find in `time`, `recommended
 `station` modes. The timetable scoring modes return distinct itineraries: boarding station, line and direction, and
 virtual-transfer endpoints identify an itinerary, while different departures and same-line train changes do not
 create new itineraries.
+Timetable paths omit a same-line change when either train can cover the segment while preserving the surrounding
+connections. In time mode, this can make a reconstructed journey arrive later than the raw BFS result; because BFS
+keeps only its earliest label per station, line, and direction, it may have discarded a faster qualifying alternative.
 Fare mode continues to return a single route. If the departure-time prompt is left empty in a static mode,
 minimum/maximum timetable realizations are reported separately for each of the K ranked static routes.
 

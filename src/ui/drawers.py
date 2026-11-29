@@ -699,8 +699,10 @@ def train_drawer(
         speed = segment_speed(distance, duration)
         op_speed = segment_speed(distance, duration - total_outside)
         is_express = any(t.is_express() for _, t in full_train[1] if isinstance(t, Train))
-        num_lines = (full_train[2].actual_changes if full_train[2].actual_changes is not None
-                     else total_transfer(full_train[1], through_dict=through_dict))
+        num_lines = (
+            full_train[2].actual_changes if full_train[2].actual_changes is not None
+            else total_transfer(full_train[1], through_dict=through_dict)
+        )
     else:
         skip_stations = list(full_train.skip_stations)
         num_stations = len(stations) - len(full_train.skip_stations)
@@ -964,8 +966,10 @@ def train_timeline(
                     ))
                 else:
                     prev_entry = expanded[i - 1][1]
-                    previous_time = (prev_entry.arrival_time_after(expanded[i - 1][0], inner_train[0])
-                                     if isinstance(prev_entry, Train) else None)
+                    previous_time = (
+                        prev_entry.arrival_time_after(expanded[i - 1][0], inner_train[0])
+                        if isinstance(prev_entry, Train) else None
+                    )
                     stations.append((inner_station, None, previous_time))
                 prev_train = None
             if is_first:
@@ -999,8 +1003,10 @@ def train_timeline(
                     transfer_data, force_next_day = get_train_transfer_waiting_time(
                         transfer_dict, start_date, prev_station, inner_station, prev_train_tuple, inner_train,
                         force_next_day=force_next_day, allow_transfer_shortcuts=allow_transfer_shortcuts,
-                        transfer_override=(None if train[2].transfer_overrides is None
-                                           else train[2].transfer_overrides.get(i - 1))
+                        transfer_override=(
+                            None if train[2].transfer_overrides is None
+                            else train[2].transfer_overrides.get(i - 1)
+                        )
                     )
                 else:
                     first_virtual = i - 1

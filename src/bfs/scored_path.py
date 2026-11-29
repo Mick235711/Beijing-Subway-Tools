@@ -18,6 +18,7 @@ from typing import Literal
 
 from src.bfs.bfs import BFSOptions, BFSResult, Path, ScoreDetails, bfs, expand_path, get_result
 from src.bfs.common import VTSpec
+from src.bfs.same_line import SameLineContext, find_unnecessary_change, transfer_options
 from src.city.city import City
 from src.city.transfer import Transfer, TransferData, TransferSpec
 from src.city.through_spec import ThroughSpec
@@ -94,21 +95,6 @@ class Edge:
 def guardrail_minutes(fastest: int) -> int:
     """ Maximum allowed delay relative to the fastest journey. """
     return min(15, max(5, ceil(fastest * 0.2)))
-
-
-def _transfer_starts(transfer: Transfer, spec: TransferSpec, day: date, minute: int, deadline: int) -> list[int]:
-    """ Times at which the applicable transfer duration can change. """
-    starts = {minute}
-    special = transfer.special_time.get(spec)
-    if special is not None:
-        for group, start, end in special[1].time_intervals:
-            if group is not None and not group.covers(day):
-                continue
-            if start is not None:
-                starts.add(to_minutes(*start))
-            if end is not None:
-                starts.add(to_minutes(*end) + 1)
-    return sorted(x for x in starts if minute <= x <= deadline)
 
 
 def _first_platform(
@@ -234,20 +220,28 @@ class TimetableGraph:
                 if arriving_train.line.name == next_line:
                     next_platform = _first_platform(platforms, platform_times, key, event.minute)
                     if next_platform is not None:
-                        self._edge(arrival_node, next_platform[1], wait=next_platform[0] - event.minute,
-                                   change=1, ready=event.minute)
+                        self._edge(
+                            arrival_node, next_platform[1],
+                            wait=next_platform[0] - event.minute, change=1, ready=event.minute
+                        )
                     continue
                 station_transfer = city.transfers.get(event.station)
                 if station_transfer is not None:
                     transfer_spec = (arriving_train.line.name, arriving_train.direction, next_line, next_direction)
-                    self._add_transfer(arrival_node, station_transfer, transfer_spec, key,
-                                       platforms, platform_times, change=1)
-            self._add_virtual_walks(arrival_node, (arriving_train.line.name, arriving_train.direction), True,
-                                    frozenset({event.station}), virtual_by_station, platforms, platform_times)
+                    self._add_transfer(
+                        arrival_node, station_transfer, transfer_spec, key,
+                        platforms, platform_times, change=1
+                    )
+            self._add_virtual_walks(
+                arrival_node, (arriving_train.line.name, arriving_train.direction), True,
+                frozenset({event.station}), virtual_by_station, platforms, platform_times
+            )
 
         # A journey can begin by walking between separately named stations.
-        self._add_virtual_walks(self.source, None, False, frozenset({start}),
-                                virtual_by_station, platforms, platform_times)
+        self._add_virtual_walks(
+            self.source, None, False, frozenset({start}),
+            virtual_by_station, platforms, platform_times
+        )
 
     def _add_virtual_walks(
         self, source: int, incoming: tuple[str, str] | None, had_train: bool, visited: frozenset[str],
@@ -268,8 +262,10 @@ class TimetableGraph:
                         continue
                     walk_node = self._node(target, ready, "walk")
                     vt: VTSpec = (event.station, target, transfer_spec, data, special)
-                    self._edge(source, walk_node, wait=walk_start - event.minute, walk=walk,
-                               action="virtual", virtual=vt)
+                    self._edge(
+                        source, walk_node, wait=walk_start - event.minute, walk=walk,
+                        action="virtual", virtual=vt
+                    )
                     if target == self.end:
                         self._edge(walk_node, self.sink)
                         continue
@@ -277,10 +273,14 @@ class TimetableGraph:
                     if key in platforms:
                         platform = _first_platform(platforms, platform_times, key, ready)
                         if platform is not None:
-                            self._edge(walk_node, platform[1], wait=platform[0] - ready,
-                                       change=1 if had_train else 0, ready=ready)
-                    self._add_virtual_walks(walk_node, transfer_spec[2:], had_train, visited | {target},
-                                            virtual_by_station, platforms, platform_times)
+                            self._edge(
+                                walk_node, platform[1], wait=platform[0] - ready,
+                                change=1 if had_train else 0, ready=ready
+                            )
+                    self._add_virtual_walks(
+                        walk_node, transfer_spec[2:], had_train, visited | {target},
+                        virtual_by_station, platforms, platform_times
+                    )
 
     def _node(self, station: str, minute: int, kind: str, train: Train | None = None) -> int:
         """ Append an event and return its graph index. """
@@ -302,31 +302,22 @@ class TimetableGraph:
         if second.minute >= first.minute:
             assert first.train is not None and second.train is not None
             self.continuations.add((id(first.train), id(second.train)))
-            self._edge(source, target, ride=second.minute - first.minute,
-                       action="loop" if loop else "through")
+            self._edge(
+                source, target, ride=second.minute - first.minute,
+                action="loop" if loop else "through"
+            )
 
     def _transfer_options(self, transfer: Transfer, spec: TransferSpec, minute: int) -> list[tuple[int, int, TransferData, bool]]:
-        """ List feasible transfer start times, walking durations, and underlying transfer data. """
-        if spec not in transfer.transfer_time and spec not in transfer.special_time:
-            return []
-        options = []
-        starts = (_transfer_starts(transfer, spec, self.day, minute, self.deadline)
-                  if self.allow_transfer_shortcuts else [minute])
-        for start in starts:
-            cur_time, cur_day = from_minutes(start)
-            try:
-                data, special = transfer.get_transfer_time(
-                    *spec, self.day, cur_time, cur_day, allow_transfer_shortcuts=self.allow_transfer_shortcuts
-                )
-            except (AssertionError, KeyError):
-                # A transfer can exist only during its time-limited interval.
-                continue
-            walk = BFSOptions.process_edge(data[0], exclude_edge=self.exclude_edge)
-            options.append((start, walk, data, special))
-        return options
+        """ List feasible transfer start times and walking durations. """
+        return transfer_options(
+            transfer, spec, minute, day=self.day, deadline=self.deadline,
+            allow_transfer_shortcuts=self.allow_transfer_shortcuts, exclude_edge=self.exclude_edge
+        )
 
-    def _add_transfer(self, source: int, transfer: Transfer, spec: TransferSpec, key: PlatformKey,
-                      platforms: Platforms, platform_times: PlatformTimes, *, change: int) -> None:
+    def _add_transfer(
+        self, source: int, transfer: Transfer, spec: TransferSpec, key: PlatformKey,
+        platforms: Platforms, platform_times: PlatformTimes, *, change: int
+    ) -> None:
         """ Connect an arrival to the first reachable departure for each transfer option. """
         event = self.events[source]
         for start, walk, data, special in self._transfer_options(transfer, spec, event.minute):
@@ -334,8 +325,10 @@ class TimetableGraph:
             if result is None:
                 continue
             departure, target = result
-            self._edge(source, target, wait=departure - event.minute - walk, walk=walk,
-                       change=change, transfer=(data, special), ready=start + walk)
+            self._edge(
+                source, target, wait=departure - event.minute - walk, walk=walk,
+                change=change, transfer=(data, special), ready=start + walk
+            )
 
 
 @dataclass(slots=True)
@@ -408,149 +401,6 @@ def _path(
     return path, arrival, overrides, waiting, walking
 
 
-def _simple_alternative(path: Path, end: str, *, complete: bool) -> bool:
-    """ Check that replacing a train segment does not introduce a station revisit. """
-    prefix = path
-    if not complete and prefix and isinstance(prefix[-1][1], Train) and prefix[-1][0] == end:
-        prefix = prefix[:-1]
-    if not prefix:
-        return True
-    try:
-        stations = [station for station, _ in expand_path(prefix, end, expand_all=True)] + [end]
-    except (AssertionError, KeyError, ValueError):
-        return False
-    return len(stations) == len(set(stations))
-
-
-def _same_physical_segment(
-    first: Train, second: Train, replacement: Train, origin: str, change: str, end: str
-) -> bool:
-    """ Check whether a partial replacement visits precisely the same stations. """
-    try:
-        original = first.two_station_interval(origin, change, expand_all=True)
-        if change != end:
-            original += second.two_station_interval(change, end, expand_all=True)
-        replacement_stations = replacement.two_station_interval(origin, end, expand_all=True)
-    except (AssertionError, KeyError, ValueError):
-        return False
-    return original == replacement_stations
-
-
-def _can_follow_suffix(
-    graph: TimetableGraph, first: Train, path: Path, index: int, arrival: int, deadline: int
-) -> bool:
-    """ Whether the unchanged remainder can be taken after continuing on the first train. """
-    if index == len(path):
-        return arrival <= deadline
-    station, following = path[index]
-    if isinstance(following, Train):
-        departure = to_minutes(*following.departure_time[station])
-        if first.line.name == following.line.name or (id(first), id(following)) in graph.continuations:
-            return arrival <= departure
-        transfer = graph.city.transfers.get(station)
-        if transfer is None:
-            return False
-        spec = (first.line.name, first.direction, following.line.name, following.direction)
-        return any(start + walk <= departure for start, walk, _, _ in graph._transfer_options(transfer, spec, arrival))
-
-    ready = arrival
-    while index < len(path) and not isinstance(path[index][1], Train):
-        virtual = path[index][1]
-        assert not isinstance(virtual, Train)
-        transfer = graph.city.virtual_transfers.get((virtual[0], virtual[1]))
-        if transfer is None:
-            return False
-        options = graph._transfer_options(transfer, virtual[2], ready)
-        if not options:
-            return False
-        ready = min(start + walk for start, walk, _, _ in options)
-        index += 1
-    if index == len(path):
-        return ready <= deadline
-    station, following = path[index]
-    assert isinstance(following, Train)
-    return ready <= to_minutes(*following.departure_time[station])
-
-
-def _can_board_at_origin(
-    graph: TimetableGraph, path: Path, index: int, train: Train, deadline: int
-) -> bool:
-    """ Check all applicable transfer times before boarding a replacement train. """
-    station = path[index][0]
-    departure = to_minutes(*train.departure_time[station])
-    if index == 0:
-        return graph.initial <= departure
-    previous_index = index - 1
-    while previous_index >= 0 and not isinstance(path[previous_index][1], Train):
-        previous_index -= 1
-    if previous_index < 0:
-        arrival = graph.initial
-        previous = train  # The initial virtual walks do not use an incoming train.
-    else:
-        previous_station, previous_entry = path[previous_index]
-        assert isinstance(previous_entry, Train)
-        previous = previous_entry
-        next_station = path[previous_index + 1][0]
-        arrival = to_minutes(*previous.arrival_time_after(previous_station, next_station))
-    suffix = path[previous_index + 1:index] + [(station, train)]
-    return _can_follow_suffix(graph, previous, suffix, 0, arrival, deadline)
-
-
-def _necessary_same_line_changes(
-    graph: TimetableGraph, path: Path, end: str, deadline: int, *, complete: bool
-) -> bool:
-    """ Reject avoidable same-line changes without disturbing the rest of the itinerary. """
-    for index, (origin, first) in enumerate(path[:-1]):
-        change_station, second = path[index + 1]
-        if not isinstance(first, Train) or not isinstance(second, Train) or \
-                first.line.name != second.line.name or \
-                first is second or (id(first), id(second)) in graph.continuations:
-            continue
-
-        # Boarding the later train at the original station preserves the later train and its connections.
-        for candidate in (second, second.loop_prev):
-            if candidate is None or origin not in candidate.departure_time or origin in candidate.skip_stations:
-                continue
-            if not candidate.can_reach(origin, change_station) or \
-                    not _can_board_at_origin(graph, path, index, candidate, deadline):
-                continue
-            next_station = end if index + 2 == len(path) else path[index + 2][0]
-            if not candidate.can_reach(origin, next_station):
-                continue
-            if not complete and not _same_physical_segment(first, second, candidate, origin,
-                                                            change_station, next_station):
-                continue
-            alternative = path[:index] + [(origin, candidate)] + path[index + 2:]
-            if _simple_alternative(alternative, end, complete=complete):
-                return False
-
-        # The end of this line segment is not known until the next boarding or the destination.
-        next_index = index + 2
-        if next_index == len(path) and not complete:
-            continue
-        segment_end = end if next_index == len(path) else path[next_index][0]
-        if not first.can_reach(origin, segment_end):
-            continue
-        if not complete and not _same_physical_segment(first, second, first, origin,
-                                                        change_station, segment_end):
-            continue
-        alternative = path[:index] + [(origin, first)] + path[next_index:]
-        if not _simple_alternative(alternative, end, complete=complete):
-            continue
-        arrival = to_minutes(*first.arrival_time_after(origin, segment_end))
-        if complete and next_index == len(path):
-            # Reaching the final destination faster alone does not justify a
-            # same-line change when the original train reaches it directly.
-            return False
-        if _can_follow_suffix(graph, first, path, next_index, arrival, deadline):
-            return False
-        # If the first train reaches the segment end but misses the onward connection,
-        # only a genuine rapid/local change is useful under the selected route policy.
-        if first.is_express() == second.is_express():
-            return False
-    return True
-
-
 def _lower_bounds(graph: TimetableGraph, weights: Weights, deadline: int) -> list[int]:
     """ Exact event-graph distances without station-revisit or express restrictions. """
     reverse: list[list[tuple[int, int]]] = [[] for _ in graph.events]
@@ -582,12 +432,18 @@ def _search(
     graph: TimetableGraph, weights: Weights, deadline: int, k: int
 ) -> list[tuple[int, Path, int, dict[int, tuple[TransferData, bool]], int, int, int]]:
     """ Exact A* over event, visited-station set and, for K, itinerary prefix. """
+    checks = SameLineContext(
+        graph.initial, deadline, graph.city.transfers, graph.city.virtual_transfers,
+        graph._transfer_options, graph.continuations
+    )
     bounds = _lower_bounds(graph, weights, deadline)
     if bounds[graph.source] == 1 << 62:
         return []
     order = count()
-    initial = Label(graph.source, graph.stations[graph.start], 0, False, (), None, None, 0, 0,
-                    graph.initial, (), (), ())
+    initial = Label(
+        graph.source, graph.stations[graph.start], 0, False, (), None, None, 0, 0,
+        graph.initial, (), (), ()
+    )
     labels = [initial]
     queue: list[tuple[int, int, int, int, int, int]] = [
         (bounds[graph.source], 0, graph.initial, 0, next(order), 0)
@@ -656,8 +512,10 @@ def _search(
             if station is not None:
                 continue
             step = _signature_step(graph, edge)
-            same_line = (step is not None and step[0] == "train" and bool(label.signature) and
-                         label.signature[-1][0] == "train" and label.signature[-1][2] == step[2])
+            same_line = (
+                step is not None and step[0] == "train" and bool(label.signature) and
+                label.signature[-1][0] == "train" and label.signature[-1][2] == step[2]
+            )
             same_direction = same_line and step is not None and label.signature[-1][3] == step[3]
             signature = label.signature if step is None or same_direction else label.signature + (step,)
             cost = label.cost + edge.score(weights)
@@ -671,13 +529,17 @@ def _search(
             if edge.action in ("board", "through"):
                 assert target.train is not None
                 ready = label.platform_ready if edge.action == "board" else target.minute
-                previous_vehicle = (id(event.train) if edge.action == "through" and event.train is not None
-                                    else label.last_vehicle)
+                previous_vehicle = (
+                    id(event.train) if edge.action == "through" and event.train is not None
+                    else label.last_vehicle
+                )
                 entry: SegmentEntry = (target.station, id(target.train), ready, previous_vehicle, walk_context)
                 if same_line and edge.action == "board" and segment:
                     previous_station, previous_train, previous_ready, entry_vehicle, entry_walks = segment[-1]
-                    change_history += ((previous_station, previous_train, target.station, id(target.train),
-                                        previous_ready, entry_vehicle, entry_walks),)
+                    change_history += ((
+                            previous_station, previous_train, target.station, id(target.train),
+                            previous_ready, entry_vehicle, entry_walks
+                    ),)
                     segment += (entry,)
                 elif same_line and edge.action == "through":
                     segment += (entry,)
@@ -685,20 +547,26 @@ def _search(
                     segment = (entry,)
                 walk_context = ()
                 platform_ready = 0
-            key = (edge.target, restricted, last_vehicle, platform_ready if target.kind == "platform" else 0,
-                   signature if k > 1 else (), segment, change_history, walk_context)
+            key = (
+                edge.target, restricted, last_vehicle, platform_ready if target.kind == "platform" else 0,
+                signature if k > 1 else (), segment, change_history, walk_context
+            )
             front = fronts.setdefault(key, [])
-            if any(labels[other].active and labels[other].cost <= cost and
-                   labels[other].visited & visited == labels[other].visited for other in front):
+            if any(
+                labels[other].active and labels[other].cost <= cost and
+                labels[other].visited & visited == labels[other].visited for other in front
+            ):
                 continue
             new_index = len(labels)
-            labels.append(Label(edge.target, visited, cost, restricted, signature, index, edge, changes, last_vehicle,
-                                platform_ready, segment, change_history, walk_context))
+            labels.append(Label(
+                edge.target, visited, cost, restricted, signature, index, edge, changes, last_vehicle,
+                platform_ready, segment, change_history, walk_context
+            ))
             if change_history and (edge.action in ("board", "through") or target.kind == "sink"):
                 path, _, _, _, _ = _path(graph, labels, new_index)
                 complete = target.kind == "sink"
                 end = graph.end if complete else target.station
-                if not _necessary_same_line_changes(graph, path, end, deadline, complete=complete):
+                if find_unnecessary_change(checks, path, end, complete=complete) is not None:
                     labels[new_index].active = False
                     continue
             for other in front:
@@ -781,10 +649,12 @@ def scored_paths(
     except (AssertionError, KeyError, ValueError):
         pass
 
-    build_graph = partial(TimetableGraph, city, trains, through, start, end, day, initial,
-                          virtual_transfers=options.virtual_transfers, exclude_edge=options.exclude_edge,
-                          include_express=options.include_express,
-                          allow_transfer_shortcuts=options.allow_transfer_shortcuts)
+    build_graph = partial(
+        TimetableGraph, city, trains, through, start, end, day, initial,
+        virtual_transfers=options.virtual_transfers, exclude_edge=options.exclude_edge,
+        include_express=options.include_express,
+        allow_transfer_shortcuts=options.allow_transfer_shortcuts
+    )
 
     graph = build_graph(deadline=upper)
     fastest = _search(graph, FASTEST, upper, 1)
@@ -805,7 +675,9 @@ def scored_paths(
     results = []
     for score, path, arrival, overrides, changes, waiting, walking in found:
         arr_time, arr_day = from_minutes(arrival)
-        results.append((BFSResult(end, day, departure, (arr_time, arr_day),
-                                  allow_transfer_shortcuts=options.allow_transfer_shortcuts,
-                                  score_details=ScoreDetails(overrides, score / 10, changes, waiting, walking)), path))
+        results.append((BFSResult(
+            end, day, departure, (arr_time, arr_day),
+            allow_transfer_shortcuts=options.allow_transfer_shortcuts,
+            score_details=ScoreDetails(overrides, score / 10, changes, waiting, walking)
+        ), path))
     return results

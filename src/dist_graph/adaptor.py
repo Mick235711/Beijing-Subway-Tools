@@ -14,7 +14,7 @@ from time import monotonic
 from tqdm import tqdm
 
 from src.bfs.avg_shortest_time import PathInfo, get_minute_list, reconstruct_paths
-from src.bfs.bfs import BFSResult, bfs, expand_path, BFSOptions
+from src.bfs.bfs import BFSResult, bfs, expand_path, get_result, BFSOptions
 from src.bfs.common import AbstractPath, Path as BFSPath
 from src.city.city import City
 from src.city.line import Line
@@ -144,9 +144,10 @@ def resolve_line_segment(
             station, query_date, query_tuple,
             exclude_edge=exclude_edge, include_express=True
         ))
-        result = results.get((next_station, line_name, direction))
-        if result is None:
+        found = get_result(results, next_station, {})
+        if found is None:
             continue
+        result = found[1]
         return result, result.shortest_path(results), query_date, forced_next_day
     raise AssertionError((station, next_station, line_name, direction, cur_date, cur_tuple))
 

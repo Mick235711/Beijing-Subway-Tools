@@ -318,8 +318,7 @@ def get_waiting_time(
     *, exclude_transfer: bool = False, allow_transfer_shortcuts: bool | None = None
 ) -> float:
     """ Get total waiting time in a path """
-    use_overrides = (allow_transfer_shortcuts is None or
-                     allow_transfer_shortcuts == path_info[2].allow_transfer_shortcuts)
+    use_overrides = allow_transfer_shortcuts is None or allow_transfer_shortcuts == path_info[2].allow_transfer_shortcuts
     if use_overrides and path_info[2].scored_waiting is not None and path_info[2].scored_walking is not None:
         return path_info[2].scored_waiting + (0 if exclude_transfer else path_info[2].scored_walking)
     if allow_transfer_shortcuts is None:

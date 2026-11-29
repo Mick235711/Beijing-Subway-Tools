@@ -754,8 +754,10 @@ def kth_table(
                         ui.item_label(bfs_result.initial_time_repr())
                         ui.icon("arrow_right_alt")
                         get_station_badge(bfs_result.station, show_badges=False, show_line_badges=False)
-                        score = ("" if bfs_result.generalized_score is None
-                                 else f" (score: {bfs_result.generalized_score:.1f})")
+                        score = (
+                            "" if bfs_result.generalized_score is None
+                            else f" (score: {bfs_result.generalized_score:.1f})"
+                        )
                         ui.item_label(bfs_result.arrival_time_repr() + f" ({format_duration(time_info[0])})" + score)
                     with ui.item_label().props("caption").add_slot("default"):
                         with ui.row().classes("items-center gap-x-1"):
