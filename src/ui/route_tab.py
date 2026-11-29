@@ -25,6 +25,7 @@ from src.bfs.avg_shortest_time import PathInfo, get_waiting_time
 from src.bfs.bfs import path_distance, expand_path, total_transfer, BFSOptions
 from src.bfs.common import to_abstract
 from src.bfs.k_shortest_path import k_shortest_path, KBFSOptions
+from src.bfs.score import LESS_TRANSFER, RECOMMENDED, ScoreCalculator
 from src.bfs.scored_path import ScoredPathOptions, scored_paths
 from src.city.city import City
 from src.city.line import Line
@@ -47,6 +48,7 @@ from src.ui.drawers import refresh_station_drawer, refresh_line_drawer, get_line
 from src.ui.route_map import add_route_map, add_route_map_viewer
 
 RouteMetric = Literal["time", "recommended", "less_transfer", "distance", "station"]
+AnalysisMetric = Literal["time", "recommended", "less_transfer"]
 PATH_METRIC_OPTIONS: dict[RouteMetric, str] = {
     "time": "Fastest", "recommended": "Recommended", "less_transfer": "Fewer transfers",
     "distance": "Shortest", "station": "Fewest station"
@@ -884,9 +886,20 @@ def calculate_data_rows(
     city: City, best_dict: dict[str, set[int]], data_list: list[RouteData],
     *, cur_time: time, percentage_field: Literal["best", "one", "tie", "other"] = "best",
     insert_transfer: Literal["none", "necessary", "all"] = "necessary",
-    baseline: int | None = None
+    baseline: int | None = None, metric: AnalysisMetric = "time", score_calculator: ScoreCalculator | None = None
 ) -> list[dict]:
     """ Calculate rows for the data table """
+    def metric_value(info: PathInfo) -> float:
+        """ Return the selected metric for a concrete journey. """
+        if metric == "time":
+            return float(info[0])
+        assert score_calculator is not None
+        return score_calculator.breakdown(info).score(metric)
+
+    def format_metric(value: float) -> str:
+        """ Format durations as time and weighted scores as generalized minutes. """
+        return format_duration(value) if metric == "time" else f"{value:.1f}"
+
     data_dict = {value[0]: value for value in data_list}
     rows = []
     for index, (_, route, info_dict, percentage, percentage_tie, *_) in data_dict.items():
@@ -914,26 +927,27 @@ def calculate_data_rows(
         else:
             per_time = candidate_index[0]
 
-        avg_min = average(x[0] for x in info_dict.values())
-        min_key, min_info = min(list(info_dict.items()), key=lambda x: x[1][0])
-        max_key, max_info = max(list(info_dict.items()), key=lambda x: x[1][0])
+        avg_min = average(metric_value(x) for x in info_dict.values())
+        avg_duration = average(x[0] for x in info_dict.values())
+        min_key, min_info = min(info_dict.items(), key=lambda x: metric_value(x[1]))
+        max_key, max_info = max(info_dict.items(), key=lambda x: metric_value(x[1]))
         min_time = min(info_dict.keys())
         max_time = max(info_dict.keys())
         min_arrive = min(info_dict.items(), key=lambda x: x[1][2].arrival_time_str())
         max_arrive = max(info_dict.items(), key=lambda x: x[1][2].arrival_time_str())
-        path, end_station = min_info[1], route[1]
+        path, end_station = min(info_dict.values(), key=lambda x: x[0])[1], route[1]
         num_station = len(expand_path(path, end_station))
         transfer = total_transfer(path)
         have_dist, sum_walking, sum_stairs = total_walking(
             to_abstract(path), end_station, city.lines, city.transfers, city.virtual_transfers
         )
         distance = path_distance(path, end_station)
-        speed_display = speed_str(segment_speed(distance, avg_min))
+        speed_display = speed_str(segment_speed(distance, avg_duration))
         arrival_start, arrival_str, arrival_sort = get_target_arrival(info_dict, cur_time)
         if baseline is None:
-            avg_min_str = format_duration(avg_min)
-            min_str = format_duration(min_info[0])
-            max_str = format_duration(max_info[0])
+            avg_min_str = format_metric(avg_min)
+            min_str = format_metric(metric_value(min_info))
+            max_str = format_metric(metric_value(max_info))
             station_str = str(num_station)
             transfer_str = str(transfer)
             walking_str = f"{sum_walking}m"
@@ -942,9 +956,9 @@ def calculate_data_rows(
             dist_display = str(distance) + "m"
             diff_speed_str = speed_display
         elif index == baseline:
-            avg_min_str = "[" + format_duration(avg_min) + "]"
-            min_str = "[" + format_duration(min_info[0]) + "]"
-            max_str = "[" + format_duration(max_info[0]) + "]"
+            avg_min_str = "[" + format_metric(avg_min) + "]"
+            min_str = "[" + format_metric(metric_value(min_info)) + "]"
+            max_str = "[" + format_metric(metric_value(max_info)) + "]"
             station_str = "[" + str(num_station) + "]"
             transfer_str = "[" + str(transfer) + "]"
             walking_str = f"[{sum_walking}m]"
@@ -955,10 +969,10 @@ def calculate_data_rows(
             if arrival_str is not None:
                 arrival_str = "[" + arrival_str + "]"
         else:
-            other_avg_min = average(x[0] for x in data_dict[baseline][2].values())
+            other_avg_min = average(metric_value(x) for x in data_dict[baseline][2].values())
             diff_avg_min = avg_min - other_avg_min
-            diff_min = min_info[0] - min(list(data_dict[baseline][2].values()), key=lambda x: x[0])[0]
-            diff_max = max_info[0] - max(list(data_dict[baseline][2].values()), key=lambda x: x[0])[0]
+            diff_min = metric_value(min_info) - min(metric_value(x) for x in data_dict[baseline][2].values())
+            diff_max = metric_value(max_info) - max(metric_value(x) for x in data_dict[baseline][2].values())
             other_path = data_dict[baseline][-1][1]
             other_route = data_dict[baseline][1]
             assert isinstance(other_route, tuple), other_route
@@ -976,7 +990,8 @@ def calculate_data_rows(
                 diff_stairs = sum_stairs
             other_dist = path_distance(other_path, other_end)
             diff_dist = distance - other_dist
-            diff_speed = segment_speed(distance, avg_min) - segment_speed(other_dist, other_avg_min)
+            other_avg_duration = average(x[0] for x in data_dict[baseline][2].values())
+            diff_speed = segment_speed(distance, avg_duration) - segment_speed(other_dist, other_avg_duration)
             _, other_arr, other_sort = get_target_arrival(data_dict[baseline][2], cur_time)
             if arrival_str is not None and other_arr is not None:
                 diff_arr = arrival_sort - other_sort
@@ -984,9 +999,9 @@ def calculate_data_rows(
                 if diff_arr > 0:
                     arrival_str = "+" + arrival_str
 
-            avg_min_str = format_duration(diff_avg_min)
-            min_str = format_duration(diff_min)
-            max_str = format_duration(diff_max)
+            avg_min_str = format_metric(diff_avg_min)
+            min_str = format_metric(diff_min)
+            max_str = format_metric(diff_max)
             station_str = str(diff_station)
             transfer_str = str(diff_transfer)
             walking_str = f"{diff_walking}m"
@@ -1045,10 +1060,10 @@ def calculate_data_rows(
             "avg_speed": diff_speed_str,
             "min_time": (min_str, (index, min_key)),
             "min_time_display": min_str,
-            "min_time_sort": min_info[0],
+            "min_time_sort": metric_value(min_info),
             "max_time": (max_str, (index, max_key)),
             "max_time_display": max_str,
-            "max_time_sort": max_info[0],
+            "max_time_sort": metric_value(max_info),
             "dep_time": ((index, min_time), (index, max_time)),
             "dep_time_display": f"{min_time} — {max_time}",
             "arr_time": (
@@ -1199,6 +1214,7 @@ def display_data(
     if len(path_list) == 0:
         ui.notify("No available starting time found for any of the paths!", type="negative")
         return
+    score_calculator = ScoreCalculator(city.transfers, through_dict)
     stripped = strip_routes(path_list, strip_first=True)
     _, best_dict, data_list = calculate_data(
         stripped, city.transfers, through_dict,
@@ -1226,13 +1242,21 @@ def display_data(
         if cur_time is None:
             return
         [col for col in data_table.columns if col["name"] == "percentage"][0]["label"] = best_options[percentage_select.value]
+        metric: AnalysisMetric = metric_select.value
+        for name, prefix in (("avgTime", "Avg"), ("minTime", "Min"), ("maxTime", "Max")):
+            label = prefix + " " + ("Time" if metric == "time" else "Score")
+            [col for col in data_table.columns if col["name"] == name][0]["label"] = label
+            switches[name].set_text(label)
         if strip_first_switch.value:
             path_list2 = stripped[:]
         else:
             path_list2 = path_list[:]
         _, best_dict, data_list = calculate_data(
             path_list2, city.transfers, through_dict,
-            time_only_mode=True, exclude_next_day=(not forced_next and next_day_switch.value)
+            time_only_mode=True, exclude_next_day=(not forced_next and next_day_switch.value),
+            metric=(None if metric == "time" else lambda info: score_calculator.breakdown(info).tenths(
+                RECOMMENDED if metric == "recommended" else LESS_TRANSFER
+            ))
         )
         data_dict = {value[0]: value for value in data_list}
         graph_baseline_options = ["None"] + [index_name(index) for index, *_ in data_list] + ["Time"]
@@ -1245,7 +1269,8 @@ def display_data(
         data_table.rows = calculate_data_rows(
             city, best_dict, data_list, cur_time=cur_time[0],
             percentage_field=percentage_select.value, insert_transfer=transfer_select.value.lower(),
-            baseline=(None if baseline_select.value == "None" else parse_index(baseline_select.value))
+            baseline=(None if baseline_select.value == "None" else parse_index(baseline_select.value)),
+            metric=metric, score_calculator=score_calculator
         )
         data_table.selected = data_table.rows[:]
         on_chart_data_change()
@@ -1362,6 +1387,10 @@ def display_data(
             ).classes("min-w-25")
             transfer_select = ui.select(
                 ["None", "Necessary", "All"], label="Transfer", value="Necessary", on_change=on_switch_change
+            ).classes("min-w-25")
+            metric_select = ui.select(
+                {"time": "Time", "recommended": "Recommended", "less_transfer": "Fewer transfers"},
+                label="Metric", value="time", on_change=on_switch_change
             ).classes("min-w-25")
             baseline_select = ui.select(
                 ["None"] + [index_name(index) for index, *_ in data_list], label="Baseline", value="None",

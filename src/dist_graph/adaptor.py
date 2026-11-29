@@ -159,6 +159,7 @@ def to_trains(
     *, exclude_edge: bool = False, allow_transfer_shortcuts: bool = True
 ) -> tuple[BFSResult, BFSPath]:
     """ Query timetable to resolve paths back to possible trains """
+    # FIXME: There is no guarantee that time-eager path is best for score
     start_date = cur_date
     start_tuple = (cur_time, cur_day)
     new_path = simplify_path(path, end_station)

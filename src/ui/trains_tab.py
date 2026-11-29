@@ -19,7 +19,7 @@ from src.timetable.timetable import route_stations, route_skip_stations
 from src.ui.common import get_line_selector_options, get_direction_selector_options, get_date_input, get_default_line, \
     get_default_direction, ROUTE_TYPES, get_station_row, get_station_html
 from src.ui.drawers import get_line_badge, get_station_badge, refresh_line_drawer, refresh_station_drawer, \
-    refresh_train_drawer
+    refresh_train_drawer, CARD_CAPTION, CARD_TEXT
 from src.ui.info_tab import InfoData
 
 
@@ -168,24 +168,21 @@ def trains_tab(city: City, data: TrainsData) -> None:
         on_line_change()
 
     with ui.row():
-        card_caption = "text-subtitle-1 font-bold"
-        card_text = "text-h5"
-
         with ui.card():
             with ui.card_section():
-                ui.label("Stations").classes(card_caption)
+                ui.label("Stations").classes(CARD_CAPTION)
                 ui.label().bind_text_from(
                     data, "line",
                     backward=lambda l: str(len(city.lines[l].stations))
-                ).classes(card_text)
+                ).classes(CARD_TEXT)
 
         with ui.card():
             with ui.card_section():
-                ui.label("Full Distance").classes(card_caption)
+                ui.label("Full Distance").classes(CARD_CAPTION)
                 ui.label().bind_text_from(
                     data, "train_list",
                     backward=lambda _: distance_str(city.lines[data.line].total_distance(data.direction))
-                ).classes(card_text)
+                ).classes(CARD_TEXT)
 
         with ui.card():
             ui.tooltip().bind_text_from(
@@ -193,27 +190,27 @@ def trains_tab(city: City, data: TrainsData) -> None:
                 backward=lambda tl: ("Route combinations: " + str(len({t.routes_str() for t in tl})))
             )
             with ui.card_section():
-                ui.label("# Routes").classes(card_caption)
+                ui.label("# Routes").classes(CARD_CAPTION)
                 ui.label().bind_text_from(
                     data, "train_list",
                     backward=lambda _: str(len(city.lines[data.line].train_routes[data.direction]))
-                ).classes(card_text)
+                ).classes(CARD_TEXT)
 
         with ui.card():
             with ui.card_section():
-                ui.label("# Trains").classes(card_caption)
+                ui.label("# Trains").classes(CARD_CAPTION)
                 ui.label().bind_text_from(
                     data, "train_list",
                     backward=lambda tl: str(len(tl))
-                ).classes(card_text)
+                ).classes(CARD_TEXT)
 
         with ui.card():
             with ui.card_section():
-                ui.label("Average Speed").classes(card_caption)
+                ui.label("Average Speed").classes(CARD_CAPTION)
                 ui.label().bind_text_from(
                     data, "train_list",
                     backward=lambda tl: ("N/A" if len(tl) == 0 else speed_str(average(t.speed() for t in tl)))
-                ).classes(card_text)
+                ).classes(CARD_TEXT)
 
         ui.separator()
         with ui.row().classes("w-full justify-between"):

@@ -16,6 +16,7 @@ from nicegui.elements.tabs import Tab
 
 from src.bfs.avg_shortest_time import PathInfo, get_waiting_time
 from src.bfs.bfs import expand_path, path_distance, total_transfer, total_transfer_duration
+from src.bfs.score import LESS_TRANSFER, RECOMMENDED, ScoreCalculator
 from src.city.city import City, parse_station_lines
 from src.city.line import Line
 from src.city.through_spec import ThroughSpec
@@ -36,7 +37,7 @@ SELECTED_STATION: str | None = None
 SELECTED_TRAIN: tuple[Train | PathInfo, date, str] | None = None  # (train, train_id)
 AVAILABLE_LINES: dict[str, Line] = {}
 AVAILABLE_STATIONS: dict[str, set[Line]] = {}
-CARD_CAPTION = "text-subtitle-1 font-bold"
+CARD_CAPTION = "font-bold"
 CARD_TEXT = "text-h6"
 BADGE_TEXT = "text-h5 text-bold"
 
@@ -160,7 +161,7 @@ def line_train_type_card(line: Line | Train | ThroughTrain) -> None:
             with ui.row().classes("items-center"):
                 ui.label(line.train_formal_name()).classes(CARD_TEXT)
                 ui.badge(line.train_code())
-            ui.label(f"Capacity: {line.train_capacity()} people").classes("text-subtitle-1")
+            ui.label(f"Capacity: {line.train_capacity()} people")
 
 
 def line_drawer(city: City, line: Line, switch_to_trains: Callable[[Line, str], None]) -> None:
@@ -250,7 +251,7 @@ def line_drawer(city: City, line: Line, switch_to_trains: Callable[[Line, str], 
                         with ui.row().classes("items-center"):
                             ui.label(str(num_transfer)).classes(CARD_TEXT)
                             if num_virtual > 0:
-                                ui.label("+" + str(num_virtual)).classes("text-subtitle-1")
+                                ui.label("+" + str(num_virtual))
                 with ui.card().classes("q-pa-sm"):
                     if num_virtual > 0:
                         ui.tooltip("Each virtual counts as half")
@@ -300,7 +301,7 @@ def line_timeline(city: City, line: Line, direction: str, *, show_tally: bool, s
                 if station in virtual_dict:
                     with ui.card().classes("q-pa-sm mb-2"):
                         with ui.card_section().classes("p-0"):
-                            ui.label("Virtual transfer:").classes("text-subtitle-1")
+                            ui.label("Virtual transfer:")
                             station2_set = set(virtual_dict[station].keys())
                             for station2 in sorted(station2_set, key=lambda x: to_pinyin(x)[0]):
                                 with ui.row().classes("items-center gap-x-1 gap-y-0 mt-1"):
@@ -490,7 +491,7 @@ def station_cards(
                     with ui.row().classes("items-center"):
                         ui.label(str(num_transfer)).classes(CARD_TEXT)
                         if num_virtual > 0:
-                            ui.label("+" + str(num_virtual)).classes("text-subtitle-1")
+                            ui.label("+" + str(num_virtual))
             with ui.card().classes("q-pa-sm"):
                 with ui.card_section().classes("p-0"):
                     ui.label("# Trains").classes(CARD_CAPTION)
@@ -631,9 +632,9 @@ def show_transfer_data(sum_walking: int, sum_stairs: int) -> None:
     """ Display transfer data neatly """
     with ui.row().classes("items-center gap-0 no-wrap"):
         ui.icon("directions_walk")
-        ui.label(f"{sum_walking}m").classes("text-subtitle-1")
+        ui.label(f"{sum_walking}m")
         ui.icon("stairs").classes("mx-[2px]")
-        ui.label(str(sum_stairs)).classes("text-subtitle-1")
+        ui.label(str(sum_stairs))
 
 
 def get_walking_html(key: str) -> str:
@@ -672,12 +673,13 @@ def train_drawer(
 
     ui.label(train_id).classes(BADGE_TEXT)
     full_train, stations, first_train, last_train, lines = get_train_repr(through_dict, train)
+    is_route = isinstance(full_train, tuple)
     with ui.element("div").classes("flex items-center flex-wrap gap-1"):
         for line, direction in lines:
             get_line_badge(line, add_click=True)
-            if not isinstance(full_train, tuple):
+            if not is_route:
                 ui.label(direction)
-        if len(lines) > 1 and not isinstance(full_train, tuple):
+        if len(lines) > 1 and not is_route:
             get_badge("Through", *ROUTE_TYPES["Through"])
     with ui.element("div").classes("flex items-center flex-wrap gap-1"):
         route_types = get_train_type(full_train)
@@ -712,9 +714,10 @@ def train_drawer(
         total_outside, total_waiting, op_speed = 0, 0, 0
         is_express = full_train.is_express()
         num_lines = 0
+
     with ui.tab_panels(tabs, value=info_tab).classes("w-full h-full"):
         with ui.tab_panel(info_tab).classes("p-1"):
-            with ui.grid(rows=4, columns=2):
+            with ui.grid(rows=(3 if is_route else 4), columns=2).classes("w-full"):
                 with ui.card().classes("q-pa-sm"):
                     ui.tooltip(str(distance) + "m")
                     with ui.card_section().classes("p-0"):
@@ -725,7 +728,7 @@ def train_drawer(
                         ui.label("Stations").classes(CARD_CAPTION)
                         ui.label(str(num_stations)).classes(CARD_TEXT)
                         if len(skip_stations) > 0:
-                            ui.label(f"Skips: {len(skip_stations)}").classes("text-subtitle-1")
+                            ui.label(f"Skips: {len(skip_stations)}")
                 with ui.card().classes("q-pa-sm"):
                     ui.tooltip(suffix_s("minute", duration))
                     with ui.card_section().classes("p-0"):
@@ -755,21 +758,36 @@ def train_drawer(
                             ui.label("Average Distance").classes(CARD_CAPTION)
                             ui.label(distance_str(avg_dist)).classes(CARD_TEXT)
                 with ui.card().classes("col-span-2 q-pa-sm"):
-                    if isinstance(full_train, tuple):
+                    if is_route:
                         ui.tooltip("Operation speed: " + speed_str(op_speed))
                     with ui.card_section().classes("p-0"):
                         ui.label("Average Speed").classes(CARD_CAPTION)
                         ui.label(speed_str(speed)).classes(CARD_TEXT)
-                        if isinstance(full_train, tuple):
+                        if is_route:
                             transfer_text = f"Waiting: {format_duration(total_waiting)}"
                             if num_lines > 0:
                                 transfer_text = f"Transfer: {format_duration(total_outside - total_waiting)} / {transfer_text}"
-                            ui.label(transfer_text).classes("text-subtitle-1")
+                            ui.label(transfer_text)
                 if not isinstance(full_train, tuple):
                     line_train_type_card(full_train)
 
+            if isinstance(full_train, tuple):
+                ui.separator()
+                ui.label("Score").classes(CARD_TEXT + " font-bold w-full text-center")
+                with ui.grid(rows=1, columns=2).classes("w-full"):
+                    score = ScoreCalculator(city.transfers, through_dict).breakdown(full_train)
+                    for label, weights in (
+                        ("Recommended", RECOMMENDED),
+                        ("Transfers", LESS_TRANSFER),
+                    ):
+                        with ui.card().classes("q-pa-sm"):
+                            ui.tooltip(score.tooltip(weights)).classes("whitespace-pre-line")
+                            with ui.card_section().classes("p-0"):
+                                ui.label(label).classes(CARD_CAPTION)
+                                ui.label(f"{score.tenths(weights) / 10:.1f}").classes(CARD_TEXT)
+
         with ui.tab_panel(timetable_tab).classes("p-0 flex flex-col h-full drawers-train-timeline"):
-            select_opt_default: Literal["all", "stop", "none"] = "none" if isinstance(full_train, tuple) else "all"
+            select_opt_default: Literal["all", "stop", "none"] = "none" if is_route else "all"
             with ui.column().classes("gap-y-0 w-full"):
                 with ui.row().classes("w-full items-center"):
                     train_select = ui.select(
@@ -783,7 +801,7 @@ def train_drawer(
                     select_opt = {"all": "All"}
                     if is_express:
                         select_opt["stop"] = "Stopping"
-                    if isinstance(full_train, tuple):
+                    if is_route:
                         select_opt["none"] = "None"
                     ui.select(
                         select_opt, value=select_opt_default, label="Show station",
@@ -1302,7 +1320,7 @@ def train_timeline(
                         with ui.card_section().classes("p-0"):
                             with ui.row().classes("items-center gap-x-1"):
                                 ui.icon("double_arrow")
-                                ui.label("Overtaken:").classes("text-subtitle-1")
+                                ui.label("Overtaken:")
                             for overtaken_next, overtaken_train in sorted(
                                 [t for s in between_stations if s in overtaken_dict for t in overtaken_dict[s]],
                                 key=lambda x: get_time_str(*x[1].departure_time[station]), reverse=True

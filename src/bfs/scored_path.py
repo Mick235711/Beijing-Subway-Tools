@@ -14,11 +14,12 @@ from functools import partial
 import heapq
 from itertools import count
 from math import ceil
-from typing import Callable, Literal
+from typing import Callable
 
 from src.bfs.bfs import BFSOptions, BFSResult, Path, ScoreDetails, bfs, expand_path, get_result
 from src.bfs.common import VTSpec
 from src.bfs.same_line import SameLineContext, find_unnecessary_change, transfer_options
+from src.bfs.score import FASTEST, LESS_TRANSFER, RECOMMENDED, ScoreMode, Weights
 from src.city.city import City
 from src.city.transfer import Transfer, TransferData, TransferSpec
 from src.city.through_spec import ThroughSpec
@@ -26,7 +27,6 @@ from src.common.common import from_minutes, to_minutes, TimeSpec
 from src.routing.through_train import ThroughTrain
 from src.routing.train import Train
 
-ScoreMode = Literal["recommended", "less_transfer"]
 WalkContext = tuple[tuple[str, ...], ...]
 SegmentEntry = tuple[str, int, int, int, WalkContext]
 ChangeToken = tuple[str, int, str, int, int, int, WalkContext]
@@ -45,21 +45,6 @@ class ScoredPathOptions:
     exclude_edge: bool = False
     include_express: bool = False
     allow_transfer_shortcuts: bool = True
-
-
-@dataclass(frozen=True, slots=True)
-class Weights:
-    """ Integer tenths of a minute per minute, change, or virtual transfer. """
-    ride: int
-    wait: int
-    walk: int
-    change: int
-    virtual: int = 0
-
-
-RECOMMENDED = Weights(10, 21, 25, 10, 5)
-LESS_TRANSFER = Weights(10, 11, 15, 50, 20)
-FASTEST = Weights(10, 10, 10, 0)
 
 
 @dataclass(slots=True)
@@ -88,8 +73,7 @@ class Edge:
 
     def score(self, weights: Weights) -> int:
         """ Return this transition's weighted cost in tenths of a minute. """
-        return self.ride * weights.ride + self.wait * weights.wait + self.walk * weights.walk + \
-            self.change * weights.change + (weights.virtual if self.action == "virtual" else 0)
+        return weights.score(self.ride, self.wait, self.walk, self.change, int(self.action == "virtual"))
 
 
 def guardrail_minutes(fastest: int) -> int:
