@@ -14,7 +14,7 @@ from functools import partial
 import heapq
 from itertools import count
 from math import ceil
-from typing import Literal
+from typing import Callable, Literal
 
 from src.bfs.bfs import BFSOptions, BFSResult, Path, ScoreDetails, bfs, expand_path, get_result
 from src.bfs.common import VTSpec
@@ -94,7 +94,7 @@ class Edge:
 
 def guardrail_minutes(fastest: int) -> int:
     """ Maximum allowed delay relative to the fastest journey. """
-    return min(15, max(5, ceil(fastest * 0.2)))
+    return min(20, max(5, ceil(fastest * 0.2)))
 
 
 def _first_platform(
@@ -429,7 +429,8 @@ def _lower_bounds(graph: TimetableGraph, weights: Weights, deadline: int) -> lis
 
 
 def _search(
-    graph: TimetableGraph, weights: Weights, deadline: int, k: int
+    graph: TimetableGraph, weights: Weights, deadline: int, k: int,
+    *, progress_callback: Callable[[int, int], None] | None = None
 ) -> list[tuple[int, Path, int, dict[int, tuple[TransferData, bool]], int, int, int]]:
     """ Exact A* over event, visited-station set and, for K, itinerary prefix. """
     checks = SameLineContext(
@@ -470,6 +471,8 @@ def _search(
                 continue
             found.add(label.signature)
             results.append((label.cost, path, arrival, overrides, label.changes, waiting, walking))
+            if progress_callback is not None:
+                progress_callback(len(results), k)
             continue
         for edge in graph.edges[label.node]:
             target = graph.events[edge.target]
@@ -611,8 +614,8 @@ def _last_service_minute(
 
 def scored_paths(
     city: City, trains: dict[str, dict[str, dict[str, list[Train]]]],
-    through: dict[ThroughSpec, list[ThroughTrain]], start: str, end: str, day: date,
-    departure: TimeSpec, *, options: ScoredPathOptions
+    through: dict[ThroughSpec, list[ThroughTrain]], start: str, end: str, day: date, departure: TimeSpec,
+    *, options: ScoredPathOptions, progress_callback: Callable[[int, int], None] | None = None
 ) -> list[tuple[BFSResult, Path]]:
     """ Return distinct station-simple itineraries ordered by their weighted timetable score.
 
@@ -671,7 +674,7 @@ def scored_paths(
     if deadline > upper:
         graph = build_graph(deadline=deadline)
     weights = RECOMMENDED if options.mode == "recommended" else LESS_TRANSFER
-    found = _search(graph, weights, deadline, options.k)
+    found = _search(graph, weights, deadline, options.k, progress_callback=progress_callback)
     results = []
     for score, path, arrival, overrides, changes, waiting, walking in found:
         arr_time, arr_day = from_minutes(arrival)

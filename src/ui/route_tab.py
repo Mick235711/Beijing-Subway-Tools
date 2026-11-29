@@ -602,9 +602,8 @@ async def get_kth_routes(
                 start_date, start_time, options=ScoredPathOptions(
                     k, metric, virtual_transfers=not exclude_virtual, include_express=include_express,
                     allow_transfer_shortcuts=allow_transfer_shortcuts
-                )
+                ), progress_callback=progress_callback
             )
-            progress_callback(len(time_results), k)
         if len(time_results) == 0:
             return None
         return [(result.total_duration(), path, result) for result, path in time_results]
@@ -657,15 +656,18 @@ def add_route_top(
         if start_date is None or start_time is None:
             return
 
+        requested_k = int(kth_select.value)
         calc_button.set_enabled(False)
         results = await handle_progress(
             progress, get_kth_routes, city, start_station.value, end_station.value,
-            start_date, start_time, int(kth_select.value),
+            start_date, start_time, requested_k,
             metric=metric_select.value, exclude_virtual=(not virtual_switch.value),
             include_express=express_switch.value, allow_transfer_shortcuts=analysis_options.allow_transfer_shortcuts
         )
         calc_button.set_enabled(True)
-        await kth_table.refresh(metric=metric_select.value, start_date=start_date, results=results)
+        await kth_table.refresh(
+            metric=metric_select.value, start_date=start_date, results=results, requested_k=requested_k
+        )
 
     with ui.column().classes("w-full"):
         with ui.row().classes("w-full items-center gap-x-2"):
@@ -699,11 +701,17 @@ def add_route_top(
 def kth_table(
     city: City, on_route_change: Callable[[Route | list[Route]], None],
     *, metric: RouteMetric | None = None, start_date: date | None = None,
-    results: list[PathInfo] | list[StaticPathInfo] | None = None
+    results: list[PathInfo] | list[StaticPathInfo] | None = None, requested_k: int | None = None
 ) -> None:
     """ Display the top kth route calculated """
-    if metric is None or start_date is None or results is None or len(results) == 0:
+    if metric is None or start_date is None:
         return
+    if results is None or len(results) == 0:
+        ui.label("No routes found.")
+        return
+    if requested_k is not None and len(results) < requested_k:
+        suffix = " within the arrival-time limit" if metric in ("recommended", "less_transfer") else ""
+        ui.label(f"Found {len(results)} of {requested_k} requested routes{suffix}.")
     if isinstance(results[0], StaticPathInfo):
         static_results = cast(list[StaticPathInfo], results)
         routes = [(simplify_path(info.path, info.end_station), info.end_station) for info in static_results]
@@ -809,6 +817,11 @@ async def handle_progress(
     try:
         result = await inner(partial(progress_report, progress_send), *args, **kwargs)
         update_progress()
+        progress_bar.set_value(1.0)
+        if last_progress is None or last_progress[1] == 0:
+            progress_label.set_text("Complete")
+        else:
+            progress_label.set_text(f"{last_progress[0]} / {last_progress[1]} (complete)")
     finally:
         progress_timer.cancel(with_current_invocation=True)
         progress_send.close()
