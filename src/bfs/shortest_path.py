@@ -11,6 +11,7 @@ from datetime import date, time
 from src.bfs.avg_shortest_time import all_time_bfs, shortest_path_args, PathInfo, path_shorthand
 from src.bfs.bfs import BFSResult, Path, BFSOptions
 from src.bfs.k_shortest_path import k_shortest_path, KBFSOptions
+from src.bfs.scored_path import ScoredPathOptions, scored_paths
 from src.city.ask_for_city import ask_for_city, ask_for_station_pair, ask_for_date, ask_for_time
 from src.city.city import City
 from src.city.line import Line
@@ -138,7 +139,7 @@ def get_kth_path(
     city, start, end, train_dict, through_dict = ask_for_shortest_path(args, existing_city=existing_city)
     start_date, start_time, start_day = ask_for_shortest_time(
         args, city, start[0], end[0], train_dict, through_dict,
-        allow_empty=(args.data_source != "time")
+        allow_empty=(args.data_source not in ["time", "recommended", "less_transfer"])
     )
     lines = city.lines
     virtual_transfers = city.virtual_transfers if not args.exclude_virtual else {}
@@ -155,6 +156,22 @@ def get_kth_path(
             )
         ))
         if len(results) == 0:
+            print("Unreachable!")
+            sys.exit(0)
+    elif args.data_source in ("recommended", "less_transfer"):
+        if args.exclude_single:
+            print("Warning: --exclude-single ignored in timetable modes.")
+        if args.exclude_next_day:
+            print("Warning: --exclude-next-day ignored in timetable modes.")
+        results = scored_paths(
+            city, train_dict, through_dict, start[0], end[0], start_date, (start_time, start_day),
+            options=ScoredPathOptions(
+                args.num_path or 1, args.data_source,
+                virtual_transfers=not args.exclude_virtual, exclude_edge=args.exclude_edge,
+                include_express=args.include_express
+            )
+        )
+        if not results:
             print("Unreachable!")
             sys.exit(0)
     else:
@@ -211,6 +228,8 @@ def get_kth_path(
         return city, start[0], end[0], results
     for i, (k_result, k_path) in enumerate(results):
         print(f"\nShortest Path #{i + 1}:")
+        if k_result.generalized_score is not None:
+            print(f"Generalized score: {k_result.generalized_score:.1f} minutes")
         k_result.pretty_print_path(k_path, lines, city.transfers, through_dict=through_dict, fare_rules=city.fare_rules)
     return city, start[0], end[0], results
 
@@ -218,7 +237,7 @@ def get_kth_path(
 def main() -> None:
     """ Main function """
     parser = argparse.ArgumentParser()
-    parser.add_argument("-d", "--data-source", choices=["time", "station", "distance", "fare"],
+    parser.add_argument("-d", "--data-source", choices=["time", "recommended", "less_transfer", "station", "distance", "fare"],
                         default="time", help="Shortest path criteria")
     parser.add_argument("-k", "--num-path", type=int, help="Show first k path")
     parser.add_argument("--exclude-next-day", action="store_true",

@@ -25,6 +25,7 @@ from src.bfs.avg_shortest_time import PathInfo, get_waiting_time
 from src.bfs.bfs import path_distance, expand_path, total_transfer, BFSOptions
 from src.bfs.common import to_abstract
 from src.bfs.k_shortest_path import k_shortest_path, KBFSOptions
+from src.bfs.scored_path import ScoredPathOptions, scored_paths
 from src.city.city import City
 from src.city.line import Line
 from src.city.through_spec import ThroughSpec
@@ -45,8 +46,10 @@ from src.ui.drawers import refresh_station_drawer, refresh_line_drawer, get_line
     refresh_train_drawer
 from src.ui.route_map import add_route_map, add_route_map_viewer
 
-PATH_METRIC_OPTIONS: dict[PathMetric, str] = {
-    "time": "Fastest", "distance": "Shortest", "station": "Fewest station"
+RouteMetric = Literal["time", "recommended", "less_transfer", "distance", "station"]
+PATH_METRIC_OPTIONS: dict[RouteMetric, str] = {
+    "time": "Fastest", "recommended": "Recommended", "less_transfer": "Fewer transfers",
+    "distance": "Shortest", "station": "Fewest station"
 }
 
 
@@ -571,27 +574,37 @@ def add_route_shorthand(city: City, on_route_change: Callable[[Route], None]) ->
 async def get_kth_routes(
     progress_callback: Callable[[int, int], None], city: City, start_station: str, end_station: str,
     start_date: date, start_time: TimeSpec | None, k: int,
-    *, metric: PathMetric, exclude_virtual: bool = False, include_express: bool = False,
+    *, metric: RouteMetric, exclude_virtual: bool = False, include_express: bool = False,
     allow_transfer_shortcuts: bool = True
 ) -> list[PathInfo] | list[StaticPathInfo] | None:
     """ Analyze selected routes """
     lines = city.lines
-    if metric == "time":
+    if metric in ("time", "recommended", "less_transfer"):
         assert start_time is not None, start_time
         train_dict = parse_all_trains(list(lines.values()))
         _, through_dict = parse_through_train(train_dict, city.through_specs)
         progress_callback(0, k)
-        time_results = await run.io_bound(
-            k_shortest_path,
-            city.lines, train_dict, through_dict, city.transfers,
-            {} if exclude_virtual else city.virtual_transfers,
-            options=KBFSOptions(end_station, k, BFSOptions(
-                start_station, start_date, start_time,
-                include_express=include_express,
-                allow_transfer_shortcuts=allow_transfer_shortcuts
-            )),
-            progress_callback=progress_callback
-        )
+        if metric == "time":
+            time_results = await run.io_bound(
+                k_shortest_path,
+                city.lines, train_dict, through_dict, city.transfers,
+                {} if exclude_virtual else city.virtual_transfers,
+                options=KBFSOptions(end_station, k, BFSOptions(
+                    start_station, start_date, start_time,
+                    include_express=include_express,
+                    allow_transfer_shortcuts=allow_transfer_shortcuts
+                )),
+                progress_callback=progress_callback
+            )
+        else:
+            time_results = await run.io_bound(
+                scored_paths, city, train_dict, through_dict, start_station, end_station,
+                start_date, start_time, options=ScoredPathOptions(
+                    k, metric, virtual_transfers=not exclude_virtual, include_express=include_express,
+                    allow_transfer_shortcuts=allow_transfer_shortcuts
+                )
+            )
+            progress_callback(len(time_results), k)
         if len(time_results) == 0:
             return None
         return [(result.total_duration(), path, result) for result, path in time_results]
@@ -621,11 +634,12 @@ def add_route_top(
             start_station.value is not None and end_station.value is not None and
             parse_date_opt(date_input.value) is not None and parse_time_opt(time_input.value) is not None
         )
-        on_label.set_visibility(metric_select.value == "time")
-        date_input.set_visibility(metric_select.value == "time")
-        at_label.set_visibility(metric_select.value == "time")
-        time_input.set_visibility(metric_select.value == "time")
-        if metric_select.value != "time":
+        has_timetable = metric_select.value in ("time", "recommended", "less_transfer")
+        on_label.set_visibility(has_timetable)
+        date_input.set_visibility(has_timetable)
+        at_label.set_visibility(has_timetable)
+        time_input.set_visibility(has_timetable)
+        if not has_timetable:
             date_input.set_value(date.today().isoformat())
             time_input.set_value(get_time_str(datetime.now().time()))
 
@@ -684,7 +698,7 @@ def add_route_top(
 @ui.refreshable
 def kth_table(
     city: City, on_route_change: Callable[[Route | list[Route]], None],
-    *, metric: PathMetric | None = None, start_date: date | None = None,
+    *, metric: RouteMetric | None = None, start_date: date | None = None,
     results: list[PathInfo] | list[StaticPathInfo] | None = None
 ) -> None:
     """ Display the top kth route calculated """
@@ -740,7 +754,9 @@ def kth_table(
                         ui.item_label(bfs_result.initial_time_repr())
                         ui.icon("arrow_right_alt")
                         get_station_badge(bfs_result.station, show_badges=False, show_line_badges=False)
-                        ui.item_label(bfs_result.arrival_time_repr() + f" ({format_duration(time_info[0])})")
+                        score = ("" if bfs_result.generalized_score is None
+                                 else f" (score: {bfs_result.generalized_score:.1f})")
+                        ui.item_label(bfs_result.arrival_time_repr() + f" ({format_duration(time_info[0])})" + score)
                     with ui.item_label().props("caption").add_slot("default"):
                         with ui.row().classes("items-center gap-x-1"):
                             display_route(city.lines, route)

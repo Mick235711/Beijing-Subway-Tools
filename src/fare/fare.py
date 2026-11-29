@@ -169,7 +169,8 @@ class Fare:
         for i, (station, train) in enumerate(path[last_index:] + [(end_station, None)]):
             # FIXME: support virtual transfer that have fare discontinuity
             if train is not None and not isinstance(train, Train):
-                old_index = orig_delta + i - 1
+                if old_index is None:
+                    old_index = orig_delta + i - 1
                 continue
 
             # Filter for lines

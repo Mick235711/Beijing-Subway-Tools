@@ -699,7 +699,8 @@ def train_drawer(
         speed = segment_speed(distance, duration)
         op_speed = segment_speed(distance, duration - total_outside)
         is_express = any(t.is_express() for _, t in full_train[1] if isinstance(t, Train))
-        num_lines = total_transfer(full_train[1], through_dict=through_dict)
+        num_lines = (full_train[2].actual_changes if full_train[2].actual_changes is not None
+                     else total_transfer(full_train[1], through_dict=through_dict))
     else:
         skip_stations = list(full_train.skip_stations)
         num_stations = len(stations) - len(full_train.skip_stations)
@@ -732,7 +733,8 @@ def train_drawer(
                     if isinstance(full_train, tuple):
                         have_dist, _, sum_walking, sum_stairs = total_transfer_duration(
                             start_date, full_train[1], city.transfers, through_dict,
-                            allow_transfer_shortcuts=full_train[2].allow_transfer_shortcuts
+                            allow_transfer_shortcuts=full_train[2].allow_transfer_shortcuts,
+                            transfer_overrides=full_train[2].transfer_overrides
                         )
                         num_virtual = len([1 for _, t in full_train[1] if not isinstance(t, Train)])
                         if num_virtual > 0:
@@ -860,16 +862,20 @@ def get_transfer_waiting_time(
 def get_train_transfer_waiting_time(
     transfer_dict: dict[str, Transfer], start_date: date, prev_station: str, station: str,
     prev_train: Train, train: Train, *, force_next_day: bool = False,
-    allow_transfer_shortcuts: bool = True
+    allow_transfer_shortcuts: bool = True,
+    transfer_override: tuple[TransferData, bool] | None = None
 ) -> tuple[TimelineTransferData, bool]:
     """ Return a normal transfer's duration, wait, and updated day rollover flag """
     prev_time = prev_train.arrival_time_after(prev_station, station)
-    transfer_time, is_special = get_station_transfer_time(
-        transfer_dict, station,
-        prev_train.line, prev_train.direction, train.line, train.direction,
-        start_date, *prev_time,
-        allow_transfer_shortcuts=allow_transfer_shortcuts
-    )
+    if transfer_override is not None:
+        transfer_time, is_special = transfer_override
+    else:
+        transfer_time, is_special = get_station_transfer_time(
+            transfer_dict, station,
+            prev_train.line, prev_train.direction, train.line, train.direction,
+            start_date, *prev_time,
+            allow_transfer_shortcuts=allow_transfer_shortcuts
+        )
     if prev_train.line.name == train.line.name:
         regular_transfer_time: tuple[float, int | None, int | None] = (0.0, 0, 0)
     else:
@@ -958,10 +964,9 @@ def train_timeline(
                     ))
                 else:
                     prev_entry = expanded[i - 1][1]
-                    assert isinstance(prev_entry, Train), (expanded, i)
-                    stations.append((
-                        inner_station, None, prev_entry.arrival_time_after(expanded[i - 1][0], inner_train[0])
-                    ))
+                    previous_time = (prev_entry.arrival_time_after(expanded[i - 1][0], inner_train[0])
+                                     if isinstance(prev_entry, Train) else None)
+                    stations.append((inner_station, None, previous_time))
                 prev_train = None
             if is_first:
                 is_first = False
@@ -993,16 +998,30 @@ def train_timeline(
                 if isinstance(prev_train_tuple, Train):
                     transfer_data, force_next_day = get_train_transfer_waiting_time(
                         transfer_dict, start_date, prev_station, inner_station, prev_train_tuple, inner_train,
-                        force_next_day=force_next_day, allow_transfer_shortcuts=allow_transfer_shortcuts
+                        force_next_day=force_next_day, allow_transfer_shortcuts=allow_transfer_shortcuts,
+                        transfer_override=(None if train[2].transfer_overrides is None
+                                           else train[2].transfer_overrides.get(i - 1))
                     )
                 else:
-                    if i == 1:
+                    first_virtual = i - 1
+                    while first_virtual > 0 and not isinstance(train[1][first_virtual - 1][1], Train):
+                        first_virtual -= 1
+                    virtual_steps = [entry[1] for entry in train[1][first_virtual:i]]
+                    assert all(not isinstance(step, Train) for step in virtual_steps)
+                    virtual_data = [step[3] for step in virtual_steps if not isinstance(step, Train)]
+                    if first_virtual == 0:
                         prev_time = (train[2].initial_time, train[2].initial_day)
                     else:
-                        prev_prev = train[1][i - 2][1]
+                        prev_prev = train[1][first_virtual - 1][1]
                         assert isinstance(prev_prev, Train), (train, i)
-                        prev_time = prev_prev.arrival_time_after(train[1][i - 2][0], prev_station)
-                    transfer_time = prev_train_tuple[3]
+                        prev_time = prev_prev.arrival_time_after(
+                            train[1][first_virtual - 1][0], train[1][first_virtual][0]
+                        )
+                    transfer_time = (
+                        sum(data[0] for data in virtual_data),
+                        sum(data[1] or 0 for data in virtual_data) if all(data[1] is not None for data in virtual_data) else None,
+                        sum(data[2] or 0 for data in virtual_data) if all(data[2] is not None for data in virtual_data) else None
+                    )
                     waiting_time, force_next_day = get_transfer_waiting_time(
                         transfer_time, prev_time, inner_train.departure_time[inner_station],
                         force_next_day=force_next_day

@@ -18,18 +18,14 @@ AbstractPath = list[tuple[str, tuple[str, str] | None]]
 
 
 def to_abstract(path: Path) -> AbstractPath:
-    """ Convert a concrete path while hiding internal same-line train changes """
+    """ Convert a concrete path while hiding same-line changes in the same direction """
     result: AbstractPath = []
     for station, train in path:
         line_direction = (train.line.name, train.direction) if isinstance(train, Train) else None
         if result and line_direction is not None and result[-1][1] is not None:
             previous = result[-1][1]
             assert previous is not None
-            if previous[0] == line_direction[0]:
-                if previous[1] != line_direction[1]:
-                    raise ValueError(
-                        f"Consecutive uses of {line_direction[0]} must have the same direction"
-                    )
+            if previous == line_direction:
                 continue
         result.append((station, line_direction))
     return result

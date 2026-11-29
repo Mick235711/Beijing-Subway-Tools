@@ -216,7 +216,7 @@ def to_trains(
         cur_tuple = add_min_tuple(cur_tuple, BFSOptions.process_edge(transfer_time[0], exclude_edge=exclude_edge))
 
     return BFSResult(
-        end_station, start_date, start_tuple[0], start_tuple[1], cur_tuple[0], cur_tuple[1],
+        end_station, start_date, start_tuple, cur_tuple,
         force_next_day=force_next_day, allow_transfer_shortcuts=allow_transfer_shortcuts
     ), final_new_path
 

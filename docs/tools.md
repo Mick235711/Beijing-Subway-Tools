@@ -779,11 +779,11 @@ Average over all 223 trains, segment speed: 26.38min, 42.67km/h
 # [`bfs/`](/src/bfs): Shortest Path Related Tools
 ### [`shortest_path.py`](/src/bfs/shortest_path.py): Find the shortest path between two stations
 ```
-usage: shortest_path.py [-h] [-d {time,station,distance,fare}] [-k NUM_PATH] [--exclude-next-day] [-i INCLUDE_LINES | -x EXCLUDE_LINES] [--exclude-virtual] [--exclude-edge] [--include-express] [--exclude-single]
+usage: shortest_path.py [-h] [-d {time,recommended,less_transfer,station,distance,fare}] [-k NUM_PATH] [--exclude-next-day] [-i INCLUDE_LINES | -x EXCLUDE_LINES] [--exclude-virtual] [--exclude-edge] [--include-express] [--exclude-single]
 
 options:
   -h, --help            show this help message and exit
-  -d, --data-source {time,station,distance,fare}
+  -d, --data-source {time,recommended,less_transfer,station,distance,fare}
                         Shortest path criteria
   -k, --num-path NUM_PATH
                         Show first k path
@@ -802,7 +802,21 @@ Distance and station-count modes use Yen's loopless-path algorithm over the stat
 the shortest-path search: physical edge lengths are used for `distance`, while every traversed edge has cost 1
 for `station`. Parallel edges on different lines remain distinct alternatives.
 
-The argument `-k` specifies the number of routes to find in `time`, `distance`, and `station` modes.
+`recommended` and `less_transfer` use scheduled train events and rank station-simple journeys by generalized
+minutes. Both modes include waiting for the first train and count actual changes of train, including same-line changes;
+remaining aboard a through service or loop continuation is not a change. Virtual transfers counts as one change.
+
+The formula used are:
+
+- `recommended`: `ride + 2.1 × waiting + 2.5 × transfer walking + changes + 0.5 × virtual transfers`.
+- `less_transfer`: `elapsed + 0.1 × waiting + 0.5 × transfer walking + 5 × changes + 2 × virtual transfers`.
+
+Both modes require arrival within `clamp(ceil(0.2 × fastest duration), 5, 15)` minutes of the fastest station-simple journey. 
+
+The argument `-k` specifies the number of routes to find in `time`, `recommended`, `less_transfer`, `distance`, and
+`station` modes. The timetable scoring modes return distinct itineraries: boarding station, line and direction, and
+virtual-transfer endpoints identify an itinerary, while different departures and same-line train changes do not
+create new itineraries.
 Fare mode continues to return a single route. If the departure-time prompt is left empty in a static mode,
 minimum/maximum timetable realizations are reported separately for each of the K ranked static routes.
 
