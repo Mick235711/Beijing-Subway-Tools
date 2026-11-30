@@ -270,7 +270,7 @@ def get_through(
     """ Get through route corresponding to a single route """
     matched_list: list[tuple[ThroughSpecEntry | None, ThroughSpecEntry | None]] = []
     for spec in city.through_specs:
-        if not all(l.name in lines for l, _, _, _ in spec.spec):
+        if not all(l.name in lines for l, *_ in spec.spec):
             continue
         for i, (spec_line, spec_direction, spec_dg, spec_route) in enumerate(spec.spec):
             if line.name == spec_line.name and direction == spec_direction and spec_dg.covers(cur_date) and\

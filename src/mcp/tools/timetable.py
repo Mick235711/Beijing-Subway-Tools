@@ -33,7 +33,7 @@ def _through_endpoint_flags() -> dict[int, tuple[bool, bool]]:
     result: dict[int, tuple[bool, bool]] = {}
     for through_trains in get_through_dict().values():
         for through_train in through_trains:
-            component_lines = [line.name for line, _, _, _ in through_train.spec.spec]
+            component_lines = [line.name for line, *_ in through_train.spec.spec]
             for index, line_name in enumerate(component_lines):
                 result[id(through_train.trains[line_name])] = (
                     index > 0,

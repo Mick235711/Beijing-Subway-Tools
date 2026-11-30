@@ -135,8 +135,8 @@ def _candidate(
             index for index, (line, direction, _, _) in enumerate(entries)
             if line.name == current_line.name and direction == current_direction
         )
-        continuation_lines = tuple(dict.fromkeys(line for line, _, _, _ in entries[current_index + 1:]))
-        route_names = _ordered_unique(route.name for _, _, _, route in entries[current_index:])
+        continuation_lines = tuple(dict.fromkeys(line for line, *_ in entries[current_index + 1:]))
+        route_names = _ordered_unique(route.name for *_, route in entries[current_index:])
         identity = (service_date, "through", _through_key(physical_train))
 
     if not _serves_beyond_station(physical_train, station):

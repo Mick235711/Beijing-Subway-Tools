@@ -16,7 +16,7 @@ from nicegui.elements.tabs import Tab
 
 from src.bfs.avg_shortest_time import PathInfo, get_waiting_time
 from src.bfs.bfs import expand_path, path_distance, total_transfer, total_transfer_duration
-from src.bfs.score import RECOMMENDED, ScoreCalculator
+from src.bfs.score import ScoreCalculator
 from src.city.city import City, parse_station_lines
 from src.city.line import Line
 from src.city.through_spec import ThroughSpec
@@ -172,8 +172,8 @@ def line_drawer(city: City, line: Line, switch_to_trains: Callable[[Line, str], 
         get_line_badge(line, show_name=False)
         line_types = line.line_type()
         if any(
-            any(l.name == line.name for l, _, _, _ in spec.spec) and
-            all(l.name in AVAILABLE_LINES.keys() for l, _, _, _ in spec.spec) for spec in city.through_specs
+            any(l.name == line.name for l, *_ in spec.spec) and
+            all(l.name in AVAILABLE_LINES.keys() for l, *_ in spec.spec) for spec in city.through_specs
         ):
             line_types += ["Through"]
         for line_type in line_types:
@@ -778,7 +778,7 @@ def train_drawer(
                     calculator = ScoreCalculator(city.transfers, through_dict)
                     score = calculator.breakdown(full_train)
                     for label, weights in (
-                        ("Recommended", RECOMMENDED),
+                        ("Recommended", calculator.weights(full_train, "recommended")),
                         ("Transfers", calculator.weights(full_train, "less_transfer")),
                     ):
                         with ui.card().classes("q-pa-sm"):

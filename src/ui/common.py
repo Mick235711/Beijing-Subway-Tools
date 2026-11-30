@@ -240,7 +240,7 @@ def count_trains(
             line_index: tuple[int, ...] = (1, train.line.index)
         else:
             assert isinstance(train, ThroughTrain), train
-            line_name = tuple(l.name for l, _, _, _ in train.spec.spec)
+            line_name = tuple(l.name for l, *_, in train.spec.spec)
             direction_name = tuple(d for _, d, _, _ in train.spec.spec)
             line_index = train.spec.line_index()
         if not split_direction:
@@ -334,9 +334,9 @@ def get_all_trains(
         relevant_lines = set(include_relevant_lines_only)
         for spec in city.through_specs:
             if all(
-                l.name in lines for l, _, _, _ in spec.spec
-            ) and any(l.name in include_relevant_lines_only for l, _, _, _ in spec.spec):
-                relevant_lines.update(l.name for l, _, _, _ in spec.spec)
+                l.name in lines for l, *_ in spec.spec
+            ) and any(l.name in include_relevant_lines_only for l, *_ in spec.spec):
+                relevant_lines.update(l.name for l, *_ in spec.spec)
         train_dict = parse_all_trains([lines[l] for l in relevant_lines])
     else:
         train_dict = parse_all_trains(list(lines.values()))

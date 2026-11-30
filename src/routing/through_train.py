@@ -34,7 +34,7 @@ class ThroughTrain:
 
     def __repr__(self) -> str:
         """ String representation """
-        return "<" + " => ".join(self.trains[line.name].line_repr() for line, _, _, _ in self.spec.spec) + ">"
+        return "<" + " => ".join(self.trains[line.name].line_repr() for line, *_ in self.spec.spec) + ">"
 
     def train_capacity(self) -> int:
         """ Capacity for this line """
@@ -71,7 +71,7 @@ class ThroughTrain:
     ) -> list[tuple[str, str, V | None]]:
         """ Return the cumulative field values """
         field_values: list[tuple[str, str, V | None]] = []
-        for i, (line, _, _, _) in enumerate(self.spec.spec):
+        for i, (line, *_) in enumerate(self.spec.spec):
             train = self.trains[line.name]
             end_index = len(train.stations) - (0 if i == len(self.spec.spec) - 1 else 1)
             field_values.extend([
@@ -93,7 +93,7 @@ class ThroughTrain:
         """ Return all the stations in each trains """
         arrival_stations: list[str] = []
         first = True
-        for line, _, _, _ in self.spec.spec:
+        for line, *_ in self.spec.spec:
             train = self.trains[line.name]
             if first:
                 first = False
@@ -164,7 +164,7 @@ class ThroughTrain:
         duration_repr = self.duration_repr(with_speed=with_speed)
         print(f"Total: {self.line_repr()} ({duration_repr})\n")
 
-        for index, (line, _, _, _) in enumerate(self.spec.spec):
+        for index, (line, *_) in enumerate(self.spec.spec):
             if index > 0:
                 print("\n(through to)\n")
             self.trains[line.name].pretty_print(

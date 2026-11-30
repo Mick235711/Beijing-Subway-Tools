@@ -806,11 +806,12 @@ for `station`. Parallel edges on different lines remain distinct alternatives.
 score reflecting people's psychological perception of the duration.
 The formulae used are:
 
-- `recommended`: `ride + 2.1 × waiting + 2.5 × transfer walking + 5 × changes + 2.5 × virtual transfers`.
-- `less_transfer`: `elapsed + 0.1 × waiting + 0.5 × transfer walking + P × changes + 0.5 × P × virtual transfers`,
+- `recommended`: `duration + walking + 5 × weighted transfers`.
+- `less_transfer`: `duration + P × weighted transfers`,
   where `P = clamp(ceil(0.15 × fastest duration), 5, 15)` minutes per change. Top-K searches use the fastest journey
   for the query; route analysis uses each route's shortest duration across its full-day analysis results.
-- In general, each virtual walk adds half a change penalty, in addition to any actual train change.
+- Weighted transfers count actual train changes plus half a transfer for each virtual walk.
+- Ties are ordered by duration, weighted transfers, walking, waiting, stations, and riding distance.
 
 Both modes require arrival within `clamp(ceil(0.2 × fastest duration), 5, 20)` minutes of the fastest journey.
 

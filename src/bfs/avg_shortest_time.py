@@ -214,7 +214,7 @@ def avg_shortest_in_city(
     result_dict: dict[str, tuple[float, float, float, float]] = {}
     len_dict: dict[str, int] = {}
     for station in stations:
-        _, _, _, result = shortest_in_city(
+        *_, result = shortest_in_city(
             limit_start, limit_end, (city, station, start_date),
             include_lines=include_lines, exclude_lines=exclude_lines,
             exclude_virtual=exclude_virtual, exclude_edge=exclude_edge, include_express=include_express

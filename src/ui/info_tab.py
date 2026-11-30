@@ -45,8 +45,8 @@ def calculate_line_rows(lines: dict[str, Line], through_specs: list[ThroughSpec]
             "name_sort": to_pinyin(line.name)[0],
             "line_type": [(x, LINE_TYPES[x][0], LINE_TYPES[x][1]) for x in line.line_type()] + (
                 [("Through", LINE_TYPES["Through"][0], LINE_TYPES["Through"][1])] if any(
-                    any(l.name == line.name for l, _, _, _ in spec.spec) and
-                    all(l.name in lines.keys() for l, _, _, _ in spec.spec) for spec in through_specs
+                    any(l.name == line.name for l, *_ in spec.spec) and
+                    all(l.name in lines.keys() for l, *_ in spec.spec) for spec in through_specs
                 ) else []
             ),
             "start_station": get_station_row(line.stations[0], line),

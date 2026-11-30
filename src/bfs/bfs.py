@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from bisect import bisect_left
 from copy import copy
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import date, time, timedelta
 from functools import partial
 from math import floor, ceil
@@ -16,6 +16,7 @@ from typing import Any
 
 from src.bfs.common import VTSpec, Path
 from src.bfs.same_line import SameLineContext, find_unnecessary_change, transfer_options
+from src.bfs.score import ScoreCalculator
 from src.city.line import Line, station_full_name
 from src.city.through_spec import ThroughSpec
 from src.city.train_route import TrainRoute
@@ -45,12 +46,13 @@ class ScoreDetails:
     fastest_duration: int | None = None
 
 
-@dataclass(frozen=True, slots=True)
+@dataclass(slots=True)
 class SearchNetwork:
-    """ Additional connections used to simplify a reconstructed search path. """
+    """ Additional connections used to simplify a reconstructed search path """
 
     virtual_transfers: dict[tuple[str, str], Transfer]
     through: dict[ThroughSpec, list[ThroughTrain]]
+    calculator: ScoreCalculator | None = field(default=None, compare=False, repr=False)
 
 
 class BFSResult:
@@ -83,6 +85,7 @@ class BFSResult:
         self.scored_waiting = None if score_details is None else score_details.waiting
         self.scored_walking = None if score_details is None else score_details.walking
         self.fastest_duration = None if score_details is None else score_details.fastest_duration
+        self.pending_walking = 0
 
     def initial_time_str(self) -> str:
         """ Get string representation of initial time """
@@ -149,7 +152,8 @@ class BFSResult:
         return path
 
     def set_resolved_path(self, path: Path) -> Path:
-        """ Store and return a final path, synchronizing its arrival with its last segment. """
+        """ Store a final path and synchronize its arrival with its last segment """
+        self.pending_walking = 0
         path = list(path)
         if self.search_options is not None and self.search_network is not None:
             index = 0
@@ -595,16 +599,24 @@ def path_distance(path: Path, end_station: str) -> int:
 def path_index(
     result: BFSResult, path: Path, transfer_dict: dict[str, Transfer],
     through_dict: dict[ThroughSpec, list[ThroughTrain]] | None = None
-) -> tuple[int | float | tuple, ...]:
+) -> tuple[int, int, int, int, int, int]:
     """ Index to compare paths """
-    # Every virtual transfer counts as two transfers
+    network = result.search_network
+    selected_through = through_dict if through_dict is not None else (network.through if network is not None else {})
+    if network is not None and selected_through is network.through:
+        if network.calculator is None or network.calculator.transfers is not transfer_dict:
+            network.calculator = ScoreCalculator(transfer_dict, selected_through)
+        calculator = network.calculator
+    else:
+        calculator = ScoreCalculator(transfer_dict, selected_through)
+    details = calculator.breakdown((result.total_duration(), path, result), cache=False)
+
+    # Twice the weighted transfer count keeps half-transfers exact.
     result2 = (
         result.total_duration(),
-        total_transfer(path) + len([1 for _, train in path if not isinstance(train, Train)]),
-        total_transfer_duration(
-            result.start_date, path, transfer_dict, through_dict,
-            allow_transfer_shortcuts=result.allow_transfer_shortcuts
-        )[1:],
+        2 * details.changes + details.virtual,
+        details.walking,
+        details.waiting,
         len(expand_path(path, result.station)),
         result.total_distance(path),
     )
@@ -932,6 +944,8 @@ def bfs(
                 allow_transfer_shortcuts=options.allow_transfer_shortcuts,
                 search_options=options, transfer_dict=transfer_dict, search_network=network
             )
+            if new_station == station:
+                new_result.pending_walking = options.process(transfer_time[0])
             new_key = (new_station, new_line.name, new_direction)
             if (
                 key not in results or

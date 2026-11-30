@@ -19,7 +19,7 @@ from typing import Callable
 from src.bfs.bfs import BFSOptions, BFSResult, Path, ScoreDetails, bfs, expand_path, get_result
 from src.bfs.common import VTSpec
 from src.bfs.same_line import SameLineContext, find_unnecessary_change, transfer_options
-from src.bfs.score import FASTEST, RECOMMENDED, ScoreMode, Weights, less_transfer_weights
+from src.bfs.score import ScoreMode, Weights, score_weights
 from src.city.city import City
 from src.city.transfer import Transfer, TransferData, TransferSpec
 from src.city.through_spec import ThroughSpec
@@ -58,7 +58,7 @@ class Event:
 
 @dataclass(slots=True)
 class Edge:
-    """ A timed graph transition and its score, transfer, and path metadata. """
+    """ A timed graph transition and its score, transfer, and path metadata """
 
     target: int
     ride: int = 0
@@ -70,9 +70,11 @@ class Edge:
     via: tuple[str, ...] = ()
     transfer: tuple[TransferData, bool] | None = None
     ready: int | None = None
+    stations: int = 0
+    distance: int = 0
 
     def score(self, weights: Weights) -> int:
-        """ Return this transition's weighted cost in tenths of a minute. """
+        """ Return this transition's weighted cost in tenths of a minute """
         return weights.score(self.ride, self.wait, self.walk, self.change, int(self.action == "virtual"))
 
 
@@ -245,6 +247,7 @@ class TimetableGraph:
                     if ready > self.deadline:
                         continue
                     walk_node = self._node(target, ready, "walk")
+
                     vt: VTSpec = (event.station, target, transfer_spec, data, special)
                     self._edge(
                         source, walk_node, wait=walk_start - event.minute, walk=walk,
@@ -253,6 +256,7 @@ class TimetableGraph:
                     if target == self.end:
                         self._edge(walk_node, self.sink)
                         continue
+
                     key = (target, transfer_spec[2], transfer_spec[3])
                     if key in platforms:
                         platform = _first_platform(platforms, platform_times, key, ready)
@@ -274,10 +278,18 @@ class TimetableGraph:
         return index
 
     def _edge(self, source: int, target: int, **kwargs: object) -> None:
-        """ Add a transition unless one of its time or change components is negative. """
+        """ Add a transition unless a time or change component is negative """
         edge = Edge(target, **kwargs)  # type: ignore[arg-type]
         if min(edge.ride, edge.wait, edge.walk, edge.change) < 0:
             return
+
+        first, second = self.events[source], self.events[target]
+        if first.kind == "departure" and second.kind == "arrival" and first.station != second.station:
+            assert first.train is not None
+            edge.stations = 1
+            edge.distance = first.train.two_station_dist(first.station, second.station)
+        elif edge.action == "virtual":
+            edge.stations = 1
         self.edges[source].append(edge)
 
     def _continue(self, source: int, target: int, *, loop: bool) -> None:
@@ -317,7 +329,7 @@ class TimetableGraph:
 
 @dataclass(slots=True)
 class Label:
-    """ A search state with its visited stations, itinerary, and train-change history. """
+    """ A search state with its visited stations, itinerary, and train-change history """
 
     node: int
     visited: int
@@ -332,6 +344,8 @@ class Label:
     segment: tuple[SegmentEntry, ...]
     change_history: tuple[ChangeToken, ...]
     walk_context: WalkContext
+    # duration, 2x weighted transfers, walking, waiting, stations, riding distance.
+    rank: tuple[int, int, int, int, int, int]
     active: bool = True
 
 
@@ -350,7 +364,7 @@ def _signature_step(graph: TimetableGraph, edge: Edge) -> tuple[str, ...] | None
 def _path(
     graph: TimetableGraph, labels: list[Label], index: int
 ) -> tuple[Path, int, dict[int, tuple[TransferData, bool]], int, int]:
-    """ Reconstruct the existing public Path representation and the true arrival minute. """
+    """ Reconstruct the public Path representation and the true arrival minute """
     actions: list[tuple[int, Edge]] = []
     while labels[index].previous is not None:
         label = labels[index]
@@ -359,6 +373,7 @@ def _path(
         actions.append((previous.node, label.edge))
         index = label.previous
     actions.reverse()
+
     path: Path = []
     overrides: dict[int, tuple[TransferData, bool]] = {}
     pending: tuple[TransferData, bool] | None = None
@@ -382,6 +397,9 @@ def _path(
             assert edge.virtual is not None
             pending = None
             path.append((graph.events[source].station, edge.virtual))
+
+    if len(path) > 1 and isinstance(path[-1][1], Train) and path[-1][0] == graph.end:
+        path.pop()
     return path, arrival, overrides, waiting, walking
 
 
@@ -396,6 +414,7 @@ def _lower_bounds(graph: TimetableGraph, weights: Weights, deadline: int) -> lis
             if target.kind != "sink" and target.minute > deadline:
                 continue
             reverse[edge.target].append((source, edge.score(weights)))
+
     infinity = 1 << 62
     distance = [infinity] * len(graph.events)
     distance[graph.sink] = 0
@@ -416,7 +435,7 @@ def _search(
     graph: TimetableGraph, weights: Weights, deadline: int, k: int,
     *, progress_callback: Callable[[int, int], None] | None = None
 ) -> list[tuple[int, Path, int, dict[int, tuple[TransferData, bool]], int, int, int]]:
-    """ Exact A* over event, visited-station set and, for K, itinerary prefix. """
+    """ Search event, visited-station set and, for K, itinerary prefix """
     checks = SameLineContext(
         graph.initial, deadline, graph.city.transfers, graph.city.virtual_transfers,
         graph._transfer_options, graph.continuations
@@ -427,12 +446,13 @@ def _search(
     order = count()
     initial = Label(
         graph.source, graph.stations[graph.start], 0, False, (), None, None, 0, 0,
-        graph.initial, (), (), ()
+        graph.initial, (), (), (), (0, 0, 0, 0, 0, 0)
     )
     labels = [initial]
-    queue: list[tuple[int, int, int, int, int, int]] = [
-        (bounds[graph.source], 0, graph.initial, 0, next(order), 0)
+    queue: list[tuple[int, tuple[int, int, int, int, int, int], int, int, int]] = [
+        (bounds[graph.source], initial.rank, 0, next(order), 0)
     ]
+
     # A lower-scoring label with fewer visited stations can make every continuation of a dominated label.
     # For K, differing itinerary prefixes must remain separate to preserve distinct alternatives.
     # Physical train and entry context remain distinct until same-line changes are validated.
@@ -442,7 +462,7 @@ def _search(
     results: list[tuple[int, Path, int, dict[int, tuple[TransferData, bool]], int, int, int]] = []
     found: set[tuple[tuple[str, ...], ...]] = set()
     while queue and len(results) < k:
-        _, _, _, _, _, index = heapq.heappop(queue)
+        *_, index = heapq.heappop(queue)
         label = labels[index]
         if not label.active:
             continue
@@ -458,14 +478,25 @@ def _search(
             if progress_callback is not None:
                 progress_callback(len(results), k)
             continue
+
         for edge in graph.edges[label.node]:
             target = graph.events[edge.target]
             if target.kind != "sink" and target.minute > deadline:
                 continue
             if bounds[edge.target] == 1 << 62:
                 continue
+
+            # A continuation at the destination cannot improve an already completed journey.
+            if event.station == graph.end and target.station == graph.end and edge.action in ("through", "loop"):
+                continue
+            # A through segment with no riding cannot be used to board another service.
+            if event.kind == "arrival" and label.segment and label.segment[-1][0] == event.station and (
+                target.kind == "platform" or edge.action == "virtual"
+            ):
+                continue
             if label.restricted and (edge.action == "virtual" or target.kind in ("platform", "sink", "end")):
                 continue
+
             last_vehicle = label.last_vehicle
             if (target.kind == "platform" or edge.action == "virtual") and event.kind == "arrival":
                 assert event.train is not None
@@ -485,6 +516,7 @@ def _search(
             if target.kind == "arrival" and target.train is not None and \
                     target.station in target.train.line.must_include and target.station not in target.train.skip_stations:
                 restricted = False
+
             visited = label.visited
             stations = edge.via
             if target.station != event.station and target.kind != "sink":
@@ -499,6 +531,7 @@ def _search(
             if station is not None:
                 continue
             step = _signature_step(graph, edge)
+
             same_line = (
                 step is not None and step[0] == "train" and bool(label.signature) and
                 label.signature[-1][0] == "train" and label.signature[-1][2] == step[2]
@@ -507,9 +540,17 @@ def _search(
             signature = label.signature if step is None or same_direction else label.signature + (step,)
             cost = label.cost + edge.score(weights)
             changes = label.changes + edge.change
+            duration, weighted, walking, waiting, station_count, distance = label.rank
+            rank = (
+                duration + edge.ride + edge.wait + edge.walk,
+                weighted + 2 * edge.change + int(edge.action == "virtual"),
+                walking + edge.walk, waiting + edge.wait,
+                station_count + edge.stations, distance + edge.distance
+            )
             platform_ready = edge.ready if edge.ready is not None else label.platform_ready
             segment, change_history = label.segment, label.change_history
             walk_context = label.walk_context
+
             if edge.action == "virtual":
                 assert edge.virtual is not None
                 walk_context += ((edge.virtual[0], edge.virtual[1], *edge.virtual[2]),)
@@ -534,23 +575,25 @@ def _search(
                     segment = (entry,)
                 walk_context = ()
                 platform_ready = 0
+
             key = (
                 edge.target, restricted, last_vehicle, platform_ready if target.kind == "platform" else 0,
                 signature if k > 1 else (), segment, change_history, walk_context
             )
             front = fronts.setdefault(key, [])
+            # At the same event, additive tie-break values remain ordered along any common continuation.
             if any(
-                labels[other].active and labels[other].cost <= cost and
+                labels[other].active and (labels[other].cost, labels[other].rank) <= (cost, rank) and
                 labels[other].visited & visited == labels[other].visited for other in front
             ):
                 continue
             new_index = len(labels)
             labels.append(Label(
                 edge.target, visited, cost, restricted, signature, index, edge, changes, last_vehicle,
-                platform_ready, segment, change_history, walk_context
+                platform_ready, segment, change_history, walk_context, rank
             ))
             if change_history and (edge.action in ("board", "through") or target.kind == "sink"):
-                path, _, _, _, _ = _path(graph, labels, new_index)
+                path, *_ = _path(graph, labels, new_index)
                 complete = target.kind == "sink"
                 end = graph.end if complete else target.station
                 if find_unnecessary_change(checks, path, end, complete=complete) is not None:
@@ -558,10 +601,10 @@ def _search(
                     continue
             for other in front:
                 old = labels[other]
-                if old.active and cost <= old.cost and old.visited & visited == visited:
+                if old.active and (cost, rank) <= (old.cost, old.rank) and old.visited & visited == visited:
                     old.active = False
             front.append(new_index)
-            heapq.heappush(queue, (cost + bounds[edge.target], cost, target.minute, changes, next(order), new_index))
+            heapq.heappush(queue, (cost + bounds[edge.target], rank, cost, next(order), new_index))
     return results
 
 
@@ -640,20 +683,20 @@ def scored_paths(
     )
 
     graph = build_graph(deadline=upper)
-    fastest = _search(graph, FASTEST, upper, 1)
+    fastest = _search(graph, Weights(0, 0), upper, 1)
     # The old BFS is only a hint. If its route was infeasible under this search's
     # stricter rules, rebuild far enough to establish a valid fastest journey.
     if not fastest and upper < end_of_service:
         upper = end_of_service
         graph = build_graph(deadline=upper)
-        fastest = _search(graph, FASTEST, upper, 1)
+        fastest = _search(graph, Weights(0, 0), upper, 1)
     if not fastest:
         return []
     fastest_duration = fastest[0][2] - initial
     deadline = min(end_of_service, initial + fastest_duration + guardrail_minutes(fastest_duration))
     if deadline > upper:
         graph = build_graph(deadline=deadline)
-    weights = RECOMMENDED if options.mode == "recommended" else less_transfer_weights(fastest_duration)
+    weights = score_weights(options.mode, fastest_duration)
     found = _search(graph, weights, deadline, options.k, progress_callback=progress_callback)
     results = []
     for score, path, arrival, overrides, changes, waiting, walking in found:

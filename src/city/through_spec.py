@@ -49,7 +49,7 @@ class ThroughSpec:
     def skip_stations(self) -> set[str]:
         """ Calculate skip stations for this through route """
         stations: set[str] = set()
-        for _, _, _, route in self.spec:
+        for *_, route in self.spec:
             stations.update(route.skip_stations)
         return stations
 
@@ -76,15 +76,15 @@ class ThroughSpec:
 
     def route_str(self) -> str:
         """ String representation for routes """
-        return "/".join(sorted({route.name for _, _, _, route in self.spec}))
+        return "/".join(sorted({route.name for *_, route in self.spec}))
 
     def line_str(self) -> str:
         """ String representation for lines """
-        return " + ".join(line.full_name() for line, _, _, _ in self.spec)
+        return " + ".join(line.full_name() for line, *_ in self.spec)
 
     def line_index(self) -> tuple[int, ...]:
         """ Get the index of the route for sorting """
-        return (len(self.spec), ) + tuple(line.index for line, _, _, _ in self.spec)
+        return (len(self.spec), ) + tuple(line.index for line, *_ in self.spec)
 
     def covers(self, cur_date: date) -> bool:
         """ Determine if the given date is covered """
