@@ -170,7 +170,10 @@ def _can_board(context: SameLineContext, path: Path, index: int, train: Train) -
         assert isinstance(previous_entry, Train)
         previous = previous_entry
         next_station = path[previous_index + 1][0]
-        arrival = to_minutes(*previous.arrival_time_after(previous_station, next_station))
+        if previous_station == next_station and not previous.can_reach(previous_station, next_station):
+            arrival = to_minutes(*previous.departure_time[previous_station])
+        else:
+            arrival = to_minutes(*previous.arrival_time_after(previous_station, next_station))
     suffix = path[previous_index + 1:index] + [(station, train)]
     return _can_follow(context, previous, suffix, 0, arrival)
 
