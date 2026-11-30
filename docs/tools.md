@@ -803,19 +803,14 @@ the shortest-path search: physical edge lengths are used for `distance`, while e
 for `station`. Parallel edges on different lines remain distinct alternatives.
 
 `recommended` and `less_transfer` use scheduled train events and rank station-simple journeys by generalized
-minutes. Both modes include waiting for the first train and count actual changes of train, including same-line changes;
-remaining aboard a through service or loop continuation is not a change. Each virtual walk adds half a change penalty,
-in addition to any actual train change.
-
+score reflecting people's psychological perception of the duration.
 The formulae used are:
 
 - `recommended`: `ride + 2.1 × waiting + 2.5 × transfer walking + 5 × changes + 2.5 × virtual transfers`.
 - `less_transfer`: `elapsed + 0.1 × waiting + 0.5 × transfer walking + P × changes + 0.5 × P × virtual transfers`,
   where `P = clamp(ceil(0.15 × fastest duration), 5, 15)` minutes per change. Top-K searches use the fastest journey
   for the query; route analysis uses each route's shortest duration across its full-day analysis results.
-
-Route analysis scores the trains already reconstructed for each route and departure. Its fewer-transfers penalty is
-constant for that route throughout the day, so it may differ between routes being compared.
+- In general, each virtual walk adds half a change penalty, in addition to any actual train change.
 
 Both modes require arrival within `clamp(ceil(0.2 × fastest duration), 5, 20)` minutes of the fastest journey.
 
@@ -823,9 +818,6 @@ The argument `-k` specifies the number of routes to find in `time`, `recommended
 `station` modes. The timetable scoring modes return distinct itineraries: boarding station, line and direction, and
 virtual-transfer endpoints identify an itinerary, while different departures and same-line train changes do not
 create new itineraries.
-Timetable paths omit a same-line change when either train can cover the segment while preserving the surrounding
-connections. In time mode, this can make a reconstructed journey arrive later than the raw BFS result; because BFS
-keeps only its earliest label per station, line, and direction, it may have discarded a faster qualifying alternative.
 Fare mode continues to return a single route. If the departure-time prompt is left empty in a static mode,
 minimum/maximum timetable realizations are reported separately for each of the K ranked static routes.
 
