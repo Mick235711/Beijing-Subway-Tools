@@ -16,7 +16,7 @@ from nicegui.elements.tabs import Tab
 
 from src.bfs.avg_shortest_time import PathInfo, get_waiting_time
 from src.bfs.bfs import expand_path, path_distance, total_transfer, total_transfer_duration
-from src.bfs.score import LESS_TRANSFER, RECOMMENDED, ScoreCalculator
+from src.bfs.score import RECOMMENDED, ScoreCalculator
 from src.city.city import City, parse_station_lines
 from src.city.line import Line
 from src.city.through_spec import ThroughSpec
@@ -775,10 +775,11 @@ def train_drawer(
                 ui.separator()
                 ui.label("Score").classes(CARD_TEXT + " font-bold w-full text-center")
                 with ui.grid(rows=1, columns=2).classes("w-full"):
-                    score = ScoreCalculator(city.transfers, through_dict).breakdown(full_train)
+                    calculator = ScoreCalculator(city.transfers, through_dict)
+                    score = calculator.breakdown(full_train)
                     for label, weights in (
                         ("Recommended", RECOMMENDED),
-                        ("Transfers", LESS_TRANSFER),
+                        ("Transfers", calculator.weights(full_train, "less_transfer")),
                     ):
                         with ui.card().classes("q-pa-sm"):
                             ui.tooltip(score.tooltip(weights)).classes("whitespace-pre-line")

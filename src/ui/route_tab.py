@@ -25,7 +25,7 @@ from src.bfs.avg_shortest_time import PathInfo, get_waiting_time
 from src.bfs.bfs import path_distance, expand_path, total_transfer, BFSOptions
 from src.bfs.common import to_abstract
 from src.bfs.k_shortest_path import k_shortest_path, KBFSOptions
-from src.bfs.score import LESS_TRANSFER, RECOMMENDED, ScoreCalculator
+from src.bfs.score import ScoreCalculator, ScoreMode
 from src.bfs.scored_path import ScoredPathOptions, scored_paths
 from src.city.city import City
 from src.city.line import Line
@@ -333,7 +333,7 @@ def route_tab(city: City) -> None:
         with client:
             ui.notify("Analysis finished!", type="positive")
         analyze_button.set_enabled(True)
-        await display_data.refresh(start_date=start_date, path_list=path_list, through_dict=through_dict)
+        await display_data.refresh(start_date=start_date, path_list=path_list, through_dict=through_dict, metric="time")
 
     with ui.tabs().classes("w-full") as add_route_tabs:
         ui.tab("Add routes via").props("disable")
@@ -742,6 +742,10 @@ def kth_table(
         return
 
     time_results = cast(list[PathInfo], results)
+    fastest_duration = min(info[0] for info in time_results)
+    for _, _, result in time_results:
+        if result.fastest_duration is None:
+            result.fastest_duration = fastest_duration
     with ui.row().classes("items-center gap-x-1"):
         ui.label("Computed routes:")
         ui.button("Add All").on_click(
@@ -894,7 +898,7 @@ def calculate_data_rows(
         if metric == "time":
             return float(info[0])
         assert score_calculator is not None
-        return score_calculator.breakdown(info).score(metric)
+        return score_calculator.score(info, metric)
 
     def format_metric(value: float) -> str:
         """ Format durations as time and weighted scores as generalized minutes. """
@@ -1203,7 +1207,8 @@ def get_expandable_data_body_html() -> str:
 def display_data(
     city: City, *, start_date: date | None = None,
     path_list: list[PathData] | None = None,
-    through_dict: dict[ThroughSpec, list[ThroughTrain]] | None = None
+    through_dict: dict[ThroughSpec, list[ThroughTrain]] | None = None,
+    metric: AnalysisMetric = "time"
 ) -> None:
     """ Display analysis data """
     if start_date is None or path_list is None or through_dict is None:
@@ -1214,6 +1219,10 @@ def display_data(
     if len(path_list) == 0:
         ui.notify("No available starting time found for any of the paths!", type="negative")
         return
+    for _, _, infos in path_list:
+        fastest_duration = min(info[0] for info in infos)
+        for _, _, result in infos:
+            result.fastest_duration = fastest_duration
     score_calculator = ScoreCalculator(city.transfers, through_dict)
     stripped = strip_routes(path_list, strip_first=True)
     _, best_dict, data_list = calculate_data(
@@ -1241,22 +1250,18 @@ def display_data(
         cur_time = parse_time_opt(time_input.value)
         if cur_time is None:
             return
-        [col for col in data_table.columns if col["name"] == "percentage"][0]["label"] = best_options[percentage_select.value]
         metric: AnalysisMetric = metric_select.value
+        path_list2 = stripped[:] if strip_first_switch.value else path_list[:]
+        exclude_next_day = not forced_next and next_day_switch.value
+        [col for col in data_table.columns if col["name"] == "percentage"][0]["label"] = best_options[percentage_select.value]
         for name, prefix in (("avgTime", "Avg"), ("minTime", "Min"), ("maxTime", "Max")):
             label = prefix + " " + ("Time" if metric == "time" else "Score")
             [col for col in data_table.columns if col["name"] == name][0]["label"] = label
             switches[name].set_text(label)
-        if strip_first_switch.value:
-            path_list2 = stripped[:]
-        else:
-            path_list2 = path_list[:]
         _, best_dict, data_list = calculate_data(
             path_list2, city.transfers, through_dict,
-            time_only_mode=True, exclude_next_day=(not forced_next and next_day_switch.value),
-            metric=(None if metric == "time" else lambda info: score_calculator.breakdown(info).tenths(
-                RECOMMENDED if metric == "recommended" else LESS_TRANSFER
-            ))
+            time_only_mode=True, exclude_next_day=exclude_next_day,
+            metric=(None if metric == "time" else lambda info: score_calculator.tenths(info, metric))
         )
         data_dict = {value[0]: value for value in data_list}
         graph_baseline_options = ["None"] + [index_name(index) for index, *_ in data_list] + ["Time"]
@@ -1281,7 +1286,8 @@ def display_data(
         indexes = [row["index"] - 1 for row in sorted_rows]
         await display_data.refresh(
             start_date=start_date,
-            path_list=reassign_index(sorted(path_list, key=lambda x: indexes.index(x[0])))
+            path_list=reassign_index(sorted(path_list, key=lambda x: indexes.index(x[0]))),
+            metric=metric_select.value
         )
 
     data_rows = calculate_data_rows(city, best_dict, data_list, cur_time=datetime.now().time())
@@ -1390,7 +1396,7 @@ def display_data(
             ).classes("min-w-25")
             metric_select = ui.select(
                 {"time": "Time", "recommended": "Recommended", "less_transfer": "Fewer transfers"},
-                label="Metric", value="time", on_change=on_switch_change
+                label="Metric", value=metric, on_change=on_switch_change
             ).classes("min-w-25")
             baseline_select = ui.select(
                 ["None"] + [index_name(index) for index, *_ in data_list], label="Baseline", value="None",
@@ -1488,6 +1494,11 @@ def display_data(
         for index, _, info_dict, *_ in data_list:
             if data_select.value == "Total Duration":
                 dataset[index_name(index)] = {time_str: data[0] for time_str, data in info_dict.items()}
+            elif data_select.value in ("Recommended Score", "Transfers Score"):
+                score_mode: ScoreMode = "recommended" if data_select.value == "Recommended Score" else "less_transfer"
+                dataset[index_name(index)] = {
+                    time_str: score_calculator.score(data, score_mode) for time_str, data in info_dict.items()
+                }
             elif data_select.value == "Arrival Time":
                 dataset[index_name(index)] = {
                     time_str: to_minutes(data[2].arrival_time, data[2].arrival_day or data[2].force_next_day)
@@ -1557,12 +1568,12 @@ def display_data(
                 baseline_value = inner_data_dict.get(time_key) if time_key is not None else None
                 return [
                     None if t not in inner_data_dict or baseline_value is None
-                    else inner_data_dict[t] - baseline_value for t in dimensions
+                    else round(inner_data_dict[t] - baseline_value, 10) for t in dimensions
                 ]
             baseline_data = dataset.get(baseline_mode, {})
             return [
                 None if t not in inner_data_dict or t not in baseline_data
-                else inner_data_dict[t] - baseline_data[t] for t in dimensions
+                else round(inner_data_dict[t] - baseline_data[t], 10) for t in dimensions
             ]
 
         def get_mark_point(series_data: list[float | None]) -> list[dict]:
@@ -1610,7 +1621,8 @@ def display_data(
 
     with ui.row().classes("w-full items-center justify-center"):
         data_select = ui.select([
-            "Total Duration", "Arrival Time", "Moving Time", "Outside Trains", "Total Waiting"
+            "Total Duration", "Recommended Score", "Transfers Score", "Arrival Time", "Moving Time",
+            "Outside Trains", "Total Waiting"
         ], value="Total Duration", label="Viewing data", on_change=on_chart_data_change)
         graph_baseline_select = ui.select(
             ["None"] + [index_name(index) for index, *_ in data_list] + ["Time"], label="Baseline", value="None",
@@ -1650,4 +1662,7 @@ def display_data(
     time_chart.on("chart:legendselectchanged", lambda e: on_chart_select_change(e.args["selected"]))
     time_chart.on("chart:legendselectall", lambda e: on_chart_select_change(e.args["selected"]))
     time_chart.on("chart:legendinverseselect", lambda e: on_chart_select_change(e.args["selected"]))
-    on_chart_data_change()
+    if metric == "time":
+        on_chart_data_change()
+    else:
+        on_switch_change()

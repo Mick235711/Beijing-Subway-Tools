@@ -42,6 +42,7 @@ class ScoreDetails:
     actual_changes: int
     waiting: int
     walking: int
+    fastest_duration: int | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -81,6 +82,7 @@ class BFSResult:
         self.actual_changes = None if score_details is None else score_details.actual_changes
         self.scored_waiting = None if score_details is None else score_details.waiting
         self.scored_walking = None if score_details is None else score_details.walking
+        self.fastest_duration = None if score_details is None else score_details.fastest_duration
 
     def initial_time_str(self) -> str:
         """ Get string representation of initial time """

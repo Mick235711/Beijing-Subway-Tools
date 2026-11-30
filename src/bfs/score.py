@@ -22,13 +22,17 @@ ScoreMode = Literal["recommended", "less_transfer"]
 
 @dataclass(frozen=True, slots=True)
 class Weights:
-    """ Integer tenths of a minute per minute, change, or virtual transfer. """
+    """ Integer tenths of a minute per minute or train change """
 
     ride: int
     wait: int
     walk: int
     change: int
-    virtual: int = 0
+
+    @property
+    def virtual(self) -> int:
+        """ Return the additional cost of a virtual walk in tenths of a minute """
+        return self.change // 2
 
     def score(self, ride: int, waiting: int, walking: int, changes: int, virtual: int = 0) -> int:
         """ Return the weighted cost of these components in tenths of a minute. """
@@ -38,9 +42,21 @@ class Weights:
         )
 
 
-RECOMMENDED = Weights(10, 21, 25, 10, 5)
-LESS_TRANSFER = Weights(10, 11, 15, 50, 20)
+RECOMMENDED = Weights(10, 21, 25, 50)
 FASTEST = Weights(10, 10, 10, 0)
+
+
+def less_transfer_penalty(fastest_duration: int) -> int:
+    """ Return the transfer penalty from the fastest available journey """
+    if fastest_duration < 0:
+        raise ValueError("fastest duration must not be negative")
+    # clamp(ceil(fastest duration * 0.15), 5, 15)
+    return min(15, max(5, (3 * fastest_duration + 19) // 20))
+
+
+def less_transfer_weights(fastest_duration: int) -> Weights:
+    """ Set the transfer cost from the fastest available journey, in minutes """
+    return Weights(10, 11, 15, less_transfer_penalty(fastest_duration) * 10)
 
 
 @dataclass(frozen=True, slots=True)
@@ -57,9 +73,13 @@ class ScoreBreakdown:
         """ Compute the weighted score in tenths of a minute. """
         return weights.score(self.ride, self.waiting, self.walking, self.changes, self.virtual)
 
-    def score(self, mode: ScoreMode) -> float:
-        """ Compute a mode's generalized score in minutes. """
-        return self.tenths(RECOMMENDED if mode == "recommended" else LESS_TRANSFER) / 10
+    def score(self, mode: ScoreMode, fastest_duration: int | None = None) -> float:
+        """ Compute a mode's generalized score in minutes """
+        if mode == "recommended":
+            return self.tenths(RECOMMENDED) / 10
+        if fastest_duration is None:
+            raise ValueError("fastest duration is required for fewer-transfers scoring")
+        return self.tenths(less_transfer_weights(fastest_duration)) / 10
 
     def tooltip(self, weights: Weights) -> str:
         """ Describe the contribution of each journey component. """
@@ -90,6 +110,21 @@ class ScoreCalculator:
                     pair = (service.trains[first[0].name], service.trains[second[0].name])
                     self.continuations.setdefault(pair, []).append(spec)
         self.cache: dict[int, tuple[PathInfo, ScoreBreakdown]] = {}
+
+    def weights(self, info: PathInfo, mode: ScoreMode) -> Weights:
+        """ Select weights using the journey's fastest-duration context """
+        if mode == "recommended":
+            return RECOMMENDED
+        fastest = info[2].fastest_duration
+        return less_transfer_weights(info[0] if fastest is None else fastest)
+
+    def tenths(self, info: PathInfo, mode: ScoreMode) -> int:
+        """ Score a concrete journey in integer tenths of a minute """
+        return self.breakdown(info).tenths(self.weights(info, mode))
+
+    def score(self, info: PathInfo, mode: ScoreMode) -> float:
+        """ Score a concrete journey in generalized minutes """
+        return self.tenths(info, mode) / 10
 
     def breakdown(self, info: PathInfo) -> ScoreBreakdown:
         """ Calculate the score components for the exact trains and walks in a path. """

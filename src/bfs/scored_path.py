@@ -19,7 +19,7 @@ from typing import Callable
 from src.bfs.bfs import BFSOptions, BFSResult, Path, ScoreDetails, bfs, expand_path, get_result
 from src.bfs.common import VTSpec
 from src.bfs.same_line import SameLineContext, find_unnecessary_change, transfer_options
-from src.bfs.score import FASTEST, LESS_TRANSFER, RECOMMENDED, ScoreMode, Weights
+from src.bfs.score import FASTEST, RECOMMENDED, ScoreMode, Weights, less_transfer_weights
 from src.city.city import City
 from src.city.transfer import Transfer, TransferData, TransferSpec
 from src.city.through_spec import ThroughSpec
@@ -601,11 +601,7 @@ def scored_paths(
     through: dict[ThroughSpec, list[ThroughTrain]], start: str, end: str, day: date, departure: TimeSpec,
     *, options: ScoredPathOptions, progress_callback: Callable[[int, int], None] | None = None
 ) -> list[tuple[BFSResult, Path]]:
-    """ Return distinct station-simple itineraries ordered by their weighted timetable score.
-
-    Only the current service day's trains are considered. The deadline is based on the
-    fastest station-simple journey, plus the configured elapsed-time guardrail.
-    """
+    """ Return distinct station-simple itineraries ordered by their weighted timetable score """
     if options.k < 1:
         raise ValueError("k must be at least 1")
     if options.mode not in ("recommended", "less_transfer"):
@@ -657,7 +653,7 @@ def scored_paths(
     deadline = min(end_of_service, initial + fastest_duration + guardrail_minutes(fastest_duration))
     if deadline > upper:
         graph = build_graph(deadline=deadline)
-    weights = RECOMMENDED if options.mode == "recommended" else LESS_TRANSFER
+    weights = RECOMMENDED if options.mode == "recommended" else less_transfer_weights(fastest_duration)
     found = _search(graph, weights, deadline, options.k, progress_callback=progress_callback)
     results = []
     for score, path, arrival, overrides, changes, waiting, walking in found:
@@ -665,6 +661,6 @@ def scored_paths(
         results.append((BFSResult(
             end, day, departure, (arr_time, arr_day),
             allow_transfer_shortcuts=options.allow_transfer_shortcuts,
-            score_details=ScoreDetails(overrides, score / 10, changes, waiting, walking)
+            score_details=ScoreDetails(overrides, score / 10, changes, waiting, walking, fastest_duration)
         ), path))
     return results
