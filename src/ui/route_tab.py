@@ -25,6 +25,8 @@ from src.bfs.avg_shortest_time import PathInfo, get_waiting_time
 from src.bfs.bfs import path_distance, expand_path, total_transfer, BFSOptions
 from src.bfs.common import to_abstract
 from src.bfs.k_shortest_path import k_shortest_path, KBFSOptions
+from src.bfs.score import ScoreCalculator, ScoreMode
+from src.bfs.scored_path import ScoredPathOptions, scored_paths
 from src.city.city import City
 from src.city.line import Line
 from src.city.through_spec import ThroughSpec
@@ -45,8 +47,11 @@ from src.ui.drawers import refresh_station_drawer, refresh_line_drawer, get_line
     refresh_train_drawer
 from src.ui.route_map import add_route_map, add_route_map_viewer
 
-PATH_METRIC_OPTIONS: dict[PathMetric, str] = {
-    "time": "Fastest", "distance": "Shortest", "station": "Fewest station"
+RouteMetric = Literal["time", "recommended", "less_transfer", "distance", "station"]
+AnalysisMetric = Literal["time", "recommended", "less_transfer"]
+PATH_METRIC_OPTIONS: dict[RouteMetric, str] = {
+    "time": "Fastest", "recommended": "Recommended", "less_transfer": "Fewer transfers",
+    "distance": "Shortest", "station": "Fewest station"
 }
 
 
@@ -328,7 +333,7 @@ def route_tab(city: City) -> None:
         with client:
             ui.notify("Analysis finished!", type="positive")
         analyze_button.set_enabled(True)
-        await display_data.refresh(start_date=start_date, path_list=path_list, through_dict=through_dict)
+        await display_data.refresh(start_date=start_date, path_list=path_list, through_dict=through_dict, metric="time")
 
     with ui.tabs().classes("w-full") as add_route_tabs:
         ui.tab("Add routes via").props("disable")
@@ -571,27 +576,36 @@ def add_route_shorthand(city: City, on_route_change: Callable[[Route], None]) ->
 async def get_kth_routes(
     progress_callback: Callable[[int, int], None], city: City, start_station: str, end_station: str,
     start_date: date, start_time: TimeSpec | None, k: int,
-    *, metric: PathMetric, exclude_virtual: bool = False, include_express: bool = False,
+    *, metric: RouteMetric, exclude_virtual: bool = False, include_express: bool = False,
     allow_transfer_shortcuts: bool = True
 ) -> list[PathInfo] | list[StaticPathInfo] | None:
     """ Analyze selected routes """
     lines = city.lines
-    if metric == "time":
+    if metric in ("time", "recommended", "less_transfer"):
         assert start_time is not None, start_time
         train_dict = parse_all_trains(list(lines.values()))
         _, through_dict = parse_through_train(train_dict, city.through_specs)
         progress_callback(0, k)
-        time_results = await run.io_bound(
-            k_shortest_path,
-            city.lines, train_dict, through_dict, city.transfers,
-            {} if exclude_virtual else city.virtual_transfers,
-            options=KBFSOptions(end_station, k, BFSOptions(
-                start_station, start_date, start_time,
-                include_express=include_express,
-                allow_transfer_shortcuts=allow_transfer_shortcuts
-            )),
-            progress_callback=progress_callback
-        )
+        if metric == "time":
+            time_results = await run.io_bound(
+                k_shortest_path,
+                city.lines, train_dict, through_dict, city.transfers,
+                {} if exclude_virtual else city.virtual_transfers,
+                options=KBFSOptions(end_station, k, BFSOptions(
+                    start_station, start_date, start_time,
+                    include_express=include_express,
+                    allow_transfer_shortcuts=allow_transfer_shortcuts
+                )),
+                progress_callback=progress_callback
+            )
+        else:
+            time_results = await run.io_bound(
+                scored_paths, city, train_dict, through_dict, start_station, end_station,
+                start_date, start_time, options=ScoredPathOptions(
+                    k, metric, virtual_transfers=not exclude_virtual, include_express=include_express,
+                    allow_transfer_shortcuts=allow_transfer_shortcuts
+                ), progress_callback=progress_callback
+            )
         if len(time_results) == 0:
             return None
         return [(result.total_duration(), path, result) for result, path in time_results]
@@ -621,11 +635,12 @@ def add_route_top(
             start_station.value is not None and end_station.value is not None and
             parse_date_opt(date_input.value) is not None and parse_time_opt(time_input.value) is not None
         )
-        on_label.set_visibility(metric_select.value == "time")
-        date_input.set_visibility(metric_select.value == "time")
-        at_label.set_visibility(metric_select.value == "time")
-        time_input.set_visibility(metric_select.value == "time")
-        if metric_select.value != "time":
+        has_timetable = metric_select.value in ("time", "recommended", "less_transfer")
+        on_label.set_visibility(has_timetable)
+        date_input.set_visibility(has_timetable)
+        at_label.set_visibility(has_timetable)
+        time_input.set_visibility(has_timetable)
+        if not has_timetable:
             date_input.set_value(date.today().isoformat())
             time_input.set_value(get_time_str(datetime.now().time()))
 
@@ -643,15 +658,18 @@ def add_route_top(
         if start_date is None or start_time is None:
             return
 
+        requested_k = int(kth_select.value)
         calc_button.set_enabled(False)
         results = await handle_progress(
             progress, get_kth_routes, city, start_station.value, end_station.value,
-            start_date, start_time, int(kth_select.value),
+            start_date, start_time, requested_k,
             metric=metric_select.value, exclude_virtual=(not virtual_switch.value),
             include_express=express_switch.value, allow_transfer_shortcuts=analysis_options.allow_transfer_shortcuts
         )
         calc_button.set_enabled(True)
-        await kth_table.refresh(metric=metric_select.value, start_date=start_date, results=results)
+        await kth_table.refresh(
+            metric=metric_select.value, start_date=start_date, results=results, requested_k=requested_k
+        )
 
     with ui.column().classes("w-full"):
         with ui.row().classes("w-full items-center gap-x-2"):
@@ -684,12 +702,18 @@ def add_route_top(
 @ui.refreshable
 def kth_table(
     city: City, on_route_change: Callable[[Route | list[Route]], None],
-    *, metric: PathMetric | None = None, start_date: date | None = None,
-    results: list[PathInfo] | list[StaticPathInfo] | None = None
+    *, metric: RouteMetric | None = None, start_date: date | None = None,
+    results: list[PathInfo] | list[StaticPathInfo] | None = None, requested_k: int | None = None
 ) -> None:
     """ Display the top kth route calculated """
-    if metric is None or start_date is None or results is None or len(results) == 0:
+    if metric is None or start_date is None:
         return
+    if results is None or len(results) == 0:
+        ui.label("No routes found.")
+        return
+    if requested_k is not None and len(results) < requested_k:
+        suffix = " within the arrival-time limit" if metric in ("recommended", "less_transfer") else ""
+        ui.label(f"Found {len(results)} of {requested_k} requested routes{suffix}.")
     if isinstance(results[0], StaticPathInfo):
         static_results = cast(list[StaticPathInfo], results)
         routes = [(simplify_path(info.path, info.end_station), info.end_station) for info in static_results]
@@ -718,6 +742,10 @@ def kth_table(
         return
 
     time_results = cast(list[PathInfo], results)
+    fastest_duration = min(info[0] for info in time_results)
+    for _, _, result in time_results:
+        if result.fastest_duration is None:
+            result.fastest_duration = fastest_duration
     with ui.row().classes("items-center gap-x-1"):
         ui.label("Computed routes:")
         ui.button("Add All").on_click(
@@ -740,7 +768,11 @@ def kth_table(
                         ui.item_label(bfs_result.initial_time_repr())
                         ui.icon("arrow_right_alt")
                         get_station_badge(bfs_result.station, show_badges=False, show_line_badges=False)
-                        ui.item_label(bfs_result.arrival_time_repr() + f" ({format_duration(time_info[0])})")
+                        score = (
+                            "" if bfs_result.generalized_score is None
+                            else f" (score: {bfs_result.generalized_score:.1f})"
+                        )
+                        ui.item_label(bfs_result.arrival_time_repr() + f" ({format_duration(time_info[0])})" + score)
                     with ui.item_label().props("caption").add_slot("default"):
                         with ui.row().classes("items-center gap-x-1"):
                             display_route(city.lines, route)
@@ -791,6 +823,11 @@ async def handle_progress(
     try:
         result = await inner(partial(progress_report, progress_send), *args, **kwargs)
         update_progress()
+        progress_bar.set_value(1.0)
+        if last_progress is None or last_progress[1] == 0:
+            progress_label.set_text("Complete")
+        else:
+            progress_label.set_text(f"{last_progress[0]} / {last_progress[1]} (complete)")
     finally:
         progress_timer.cancel(with_current_invocation=True)
         progress_send.close()
@@ -853,9 +890,20 @@ def calculate_data_rows(
     city: City, best_dict: dict[str, set[int]], data_list: list[RouteData],
     *, cur_time: time, percentage_field: Literal["best", "one", "tie", "other"] = "best",
     insert_transfer: Literal["none", "necessary", "all"] = "necessary",
-    baseline: int | None = None
+    baseline: int | None = None, metric: AnalysisMetric = "time", score_calculator: ScoreCalculator | None = None
 ) -> list[dict]:
     """ Calculate rows for the data table """
+    def metric_value(info: PathInfo) -> float:
+        """ Return the selected metric for a concrete journey. """
+        if metric == "time":
+            return float(info[0])
+        assert score_calculator is not None
+        return score_calculator.score(info, metric)
+
+    def format_metric(value: float) -> str:
+        """ Format durations as time and weighted scores as generalized minutes. """
+        return format_duration(value) if metric == "time" else f"{value:.1f}"
+
     data_dict = {value[0]: value for value in data_list}
     rows = []
     for index, (_, route, info_dict, percentage, percentage_tie, *_) in data_dict.items():
@@ -883,26 +931,27 @@ def calculate_data_rows(
         else:
             per_time = candidate_index[0]
 
-        avg_min = average(x[0] for x in info_dict.values())
-        min_key, min_info = min(list(info_dict.items()), key=lambda x: x[1][0])
-        max_key, max_info = max(list(info_dict.items()), key=lambda x: x[1][0])
+        avg_min = average(metric_value(x) for x in info_dict.values())
+        avg_duration = average(x[0] for x in info_dict.values())
+        min_key, min_info = min(info_dict.items(), key=lambda x: metric_value(x[1]))
+        max_key, max_info = max(info_dict.items(), key=lambda x: metric_value(x[1]))
         min_time = min(info_dict.keys())
         max_time = max(info_dict.keys())
         min_arrive = min(info_dict.items(), key=lambda x: x[1][2].arrival_time_str())
         max_arrive = max(info_dict.items(), key=lambda x: x[1][2].arrival_time_str())
-        path, end_station = min_info[1], route[1]
+        path, end_station = min(info_dict.values(), key=lambda x: x[0])[1], route[1]
         num_station = len(expand_path(path, end_station))
         transfer = total_transfer(path)
         have_dist, sum_walking, sum_stairs = total_walking(
             to_abstract(path), end_station, city.lines, city.transfers, city.virtual_transfers
         )
         distance = path_distance(path, end_station)
-        speed_display = speed_str(segment_speed(distance, avg_min))
+        speed_display = speed_str(segment_speed(distance, avg_duration))
         arrival_start, arrival_str, arrival_sort = get_target_arrival(info_dict, cur_time)
         if baseline is None:
-            avg_min_str = format_duration(avg_min)
-            min_str = format_duration(min_info[0])
-            max_str = format_duration(max_info[0])
+            avg_min_str = format_metric(avg_min)
+            min_str = format_metric(metric_value(min_info))
+            max_str = format_metric(metric_value(max_info))
             station_str = str(num_station)
             transfer_str = str(transfer)
             walking_str = f"{sum_walking}m"
@@ -911,9 +960,9 @@ def calculate_data_rows(
             dist_display = str(distance) + "m"
             diff_speed_str = speed_display
         elif index == baseline:
-            avg_min_str = "[" + format_duration(avg_min) + "]"
-            min_str = "[" + format_duration(min_info[0]) + "]"
-            max_str = "[" + format_duration(max_info[0]) + "]"
+            avg_min_str = "[" + format_metric(avg_min) + "]"
+            min_str = "[" + format_metric(metric_value(min_info)) + "]"
+            max_str = "[" + format_metric(metric_value(max_info)) + "]"
             station_str = "[" + str(num_station) + "]"
             transfer_str = "[" + str(transfer) + "]"
             walking_str = f"[{sum_walking}m]"
@@ -924,10 +973,10 @@ def calculate_data_rows(
             if arrival_str is not None:
                 arrival_str = "[" + arrival_str + "]"
         else:
-            other_avg_min = average(x[0] for x in data_dict[baseline][2].values())
+            other_avg_min = average(metric_value(x) for x in data_dict[baseline][2].values())
             diff_avg_min = avg_min - other_avg_min
-            diff_min = min_info[0] - min(list(data_dict[baseline][2].values()), key=lambda x: x[0])[0]
-            diff_max = max_info[0] - max(list(data_dict[baseline][2].values()), key=lambda x: x[0])[0]
+            diff_min = metric_value(min_info) - min(metric_value(x) for x in data_dict[baseline][2].values())
+            diff_max = metric_value(max_info) - max(metric_value(x) for x in data_dict[baseline][2].values())
             other_path = data_dict[baseline][-1][1]
             other_route = data_dict[baseline][1]
             assert isinstance(other_route, tuple), other_route
@@ -945,7 +994,8 @@ def calculate_data_rows(
                 diff_stairs = sum_stairs
             other_dist = path_distance(other_path, other_end)
             diff_dist = distance - other_dist
-            diff_speed = segment_speed(distance, avg_min) - segment_speed(other_dist, other_avg_min)
+            other_avg_duration = average(x[0] for x in data_dict[baseline][2].values())
+            diff_speed = segment_speed(distance, avg_duration) - segment_speed(other_dist, other_avg_duration)
             _, other_arr, other_sort = get_target_arrival(data_dict[baseline][2], cur_time)
             if arrival_str is not None and other_arr is not None:
                 diff_arr = arrival_sort - other_sort
@@ -953,9 +1003,9 @@ def calculate_data_rows(
                 if diff_arr > 0:
                     arrival_str = "+" + arrival_str
 
-            avg_min_str = format_duration(diff_avg_min)
-            min_str = format_duration(diff_min)
-            max_str = format_duration(diff_max)
+            avg_min_str = format_metric(diff_avg_min)
+            min_str = format_metric(diff_min)
+            max_str = format_metric(diff_max)
             station_str = str(diff_station)
             transfer_str = str(diff_transfer)
             walking_str = f"{diff_walking}m"
@@ -1014,10 +1064,10 @@ def calculate_data_rows(
             "avg_speed": diff_speed_str,
             "min_time": (min_str, (index, min_key)),
             "min_time_display": min_str,
-            "min_time_sort": min_info[0],
+            "min_time_sort": metric_value(min_info),
             "max_time": (max_str, (index, max_key)),
             "max_time_display": max_str,
-            "max_time_sort": max_info[0],
+            "max_time_sort": metric_value(max_info),
             "dep_time": ((index, min_time), (index, max_time)),
             "dep_time_display": f"{min_time} — {max_time}",
             "arr_time": (
@@ -1157,7 +1207,8 @@ def get_expandable_data_body_html() -> str:
 def display_data(
     city: City, *, start_date: date | None = None,
     path_list: list[PathData] | None = None,
-    through_dict: dict[ThroughSpec, list[ThroughTrain]] | None = None
+    through_dict: dict[ThroughSpec, list[ThroughTrain]] | None = None,
+    metric: AnalysisMetric = "time"
 ) -> None:
     """ Display analysis data """
     if start_date is None or path_list is None or through_dict is None:
@@ -1168,6 +1219,11 @@ def display_data(
     if len(path_list) == 0:
         ui.notify("No available starting time found for any of the paths!", type="negative")
         return
+    for _, _, infos in path_list:
+        fastest_duration = min(info[0] for info in infos)
+        for _, _, result in infos:
+            result.fastest_duration = fastest_duration
+    score_calculator = ScoreCalculator(city.transfers, through_dict)
     stripped = strip_routes(path_list, strip_first=True)
     _, best_dict, data_list = calculate_data(
         stripped, city.transfers, through_dict,
@@ -1194,14 +1250,18 @@ def display_data(
         cur_time = parse_time_opt(time_input.value)
         if cur_time is None:
             return
+        metric: AnalysisMetric = metric_select.value
+        path_list2 = stripped[:] if strip_first_switch.value else path_list[:]
+        exclude_next_day = not forced_next and next_day_switch.value
         [col for col in data_table.columns if col["name"] == "percentage"][0]["label"] = best_options[percentage_select.value]
-        if strip_first_switch.value:
-            path_list2 = stripped[:]
-        else:
-            path_list2 = path_list[:]
+        for name, prefix in (("avgTime", "Avg"), ("minTime", "Min"), ("maxTime", "Max")):
+            label = prefix + " " + ("Time" if metric == "time" else "Score")
+            [col for col in data_table.columns if col["name"] == name][0]["label"] = label
+            switches[name].set_text(label)
         _, best_dict, data_list = calculate_data(
             path_list2, city.transfers, through_dict,
-            time_only_mode=True, exclude_next_day=(not forced_next and next_day_switch.value)
+            time_only_mode=True, exclude_next_day=exclude_next_day,
+            metric=(None if metric == "time" else lambda info: score_calculator.tenths(info, metric))
         )
         data_dict = {value[0]: value for value in data_list}
         graph_baseline_options = ["None"] + [index_name(index) for index, *_ in data_list] + ["Time"]
@@ -1214,7 +1274,8 @@ def display_data(
         data_table.rows = calculate_data_rows(
             city, best_dict, data_list, cur_time=cur_time[0],
             percentage_field=percentage_select.value, insert_transfer=transfer_select.value.lower(),
-            baseline=(None if baseline_select.value == "None" else parse_index(baseline_select.value))
+            baseline=(None if baseline_select.value == "None" else parse_index(baseline_select.value)),
+            metric=metric, score_calculator=score_calculator
         )
         data_table.selected = data_table.rows[:]
         on_chart_data_change()
@@ -1225,7 +1286,8 @@ def display_data(
         indexes = [row["index"] - 1 for row in sorted_rows]
         await display_data.refresh(
             start_date=start_date,
-            path_list=reassign_index(sorted(path_list, key=lambda x: indexes.index(x[0])))
+            path_list=reassign_index(sorted(path_list, key=lambda x: indexes.index(x[0]))),
+            metric=metric_select.value
         )
 
     data_rows = calculate_data_rows(city, best_dict, data_list, cur_time=datetime.now().time())
@@ -1332,6 +1394,10 @@ def display_data(
             transfer_select = ui.select(
                 ["None", "Necessary", "All"], label="Transfer", value="Necessary", on_change=on_switch_change
             ).classes("min-w-25")
+            metric_select = ui.select(
+                {"time": "Time", "recommended": "Recommended", "less_transfer": "Fewer transfers"},
+                label="Metric", value=metric, on_change=on_switch_change
+            ).classes("min-w-25")
             baseline_select = ui.select(
                 ["None"] + [index_name(index) for index, *_ in data_list], label="Baseline", value="None",
                 on_change=on_switch_change
@@ -1428,6 +1494,11 @@ def display_data(
         for index, _, info_dict, *_ in data_list:
             if data_select.value == "Total Duration":
                 dataset[index_name(index)] = {time_str: data[0] for time_str, data in info_dict.items()}
+            elif data_select.value in ("Recommended Score", "Transfers Score"):
+                score_mode: ScoreMode = "recommended" if data_select.value == "Recommended Score" else "less_transfer"
+                dataset[index_name(index)] = {
+                    time_str: score_calculator.score(data, score_mode) for time_str, data in info_dict.items()
+                }
             elif data_select.value == "Arrival Time":
                 dataset[index_name(index)] = {
                     time_str: to_minutes(data[2].arrival_time, data[2].arrival_day or data[2].force_next_day)
@@ -1497,12 +1568,12 @@ def display_data(
                 baseline_value = inner_data_dict.get(time_key) if time_key is not None else None
                 return [
                     None if t not in inner_data_dict or baseline_value is None
-                    else inner_data_dict[t] - baseline_value for t in dimensions
+                    else round(inner_data_dict[t] - baseline_value, 10) for t in dimensions
                 ]
             baseline_data = dataset.get(baseline_mode, {})
             return [
                 None if t not in inner_data_dict or t not in baseline_data
-                else inner_data_dict[t] - baseline_data[t] for t in dimensions
+                else round(inner_data_dict[t] - baseline_data[t], 10) for t in dimensions
             ]
 
         def get_mark_point(series_data: list[float | None]) -> list[dict]:
@@ -1550,7 +1621,8 @@ def display_data(
 
     with ui.row().classes("w-full items-center justify-center"):
         data_select = ui.select([
-            "Total Duration", "Arrival Time", "Moving Time", "Outside Trains", "Total Waiting"
+            "Total Duration", "Recommended Score", "Transfers Score", "Arrival Time", "Moving Time",
+            "Outside Trains", "Total Waiting"
         ], value="Total Duration", label="Viewing data", on_change=on_chart_data_change)
         graph_baseline_select = ui.select(
             ["None"] + [index_name(index) for index, *_ in data_list] + ["Time"], label="Baseline", value="None",
@@ -1590,4 +1662,7 @@ def display_data(
     time_chart.on("chart:legendselectchanged", lambda e: on_chart_select_change(e.args["selected"]))
     time_chart.on("chart:legendselectall", lambda e: on_chart_select_change(e.args["selected"]))
     time_chart.on("chart:legendinverseselect", lambda e: on_chart_select_change(e.args["selected"]))
-    on_chart_data_change()
+    if metric == "time":
+        on_chart_data_change()
+    else:
+        on_switch_change()

@@ -4,6 +4,7 @@
 """ Route analysis primitives shared by the CLI and frontend """
 
 from datetime import time
+from typing import Callable
 
 from src.bfs.avg_shortest_time import PathInfo
 from src.bfs.bfs import superior_path
@@ -20,7 +21,8 @@ PathData = tuple[int, Route | MixedRoutes, list[PathInfo]]
 def calculate_data(
     path_list: list[PathData], transfer_dict: dict[str, Transfer],
     through_dict: dict[ThroughSpec, list[ThroughTrain]] | None = None,
-    *, time_only_mode: bool = False, exclude_next_day: bool = False
+    *, time_only_mode: bool = False, exclude_next_day: bool = False,
+    metric: Callable[[PathInfo], int] | None = None
 ) -> tuple[dict[int, tuple[int, Route | MixedRoutes, dict[str, PathInfo]]], dict[str, set[int]], list[RouteData]]:
     """ Calculate comparison data for a route """
     temp_list: list[tuple[int, Route | MixedRoutes, dict[str, PathInfo]]] = []
@@ -45,17 +47,13 @@ def calculate_data(
                 continue
 
             current_best = best_dict[start_time_str]
-            if time_only_mode:
-                duration = path_info[2].total_duration()
-                if all(
-                    duration < temp_dict[index2][2][start_time_str][2].total_duration()
-                    for index2 in current_best
-                ):
+            if time_only_mode or metric is not None:
+                value = path_info[2].total_duration() if metric is None else metric(path_info)
+                best_info = temp_dict[next(iter(current_best))][2][start_time_str]
+                best_value = best_info[2].total_duration() if metric is None else metric(best_info)
+                if value < best_value:
                     best_dict[start_time_str] = {index}
-                elif all(
-                    duration == temp_dict[index2][2][start_time_str][2].total_duration()
-                    for index2 in current_best
-                ):
+                elif value == best_value:
                     best_dict[start_time_str].add(index)
             else:
                 assert len(current_best) == 1, current_best

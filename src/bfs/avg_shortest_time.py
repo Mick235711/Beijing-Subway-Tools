@@ -65,8 +65,8 @@ def reconstruct_paths(paths: list[PathInfo]) -> list[PathInfo]:
             cur_time, cur_day = from_minutes(minute)
             new_result = BFSResult(
                 result.station, result.start_date,
-                cur_time, cur_day,
-                result.arrival_time, result.arrival_day,
+                (cur_time, cur_day),
+                (result.arrival_time, result.arrival_day),
                 result.prev_station, result.prev_train,
                 force_next_day=result.force_next_day, allow_transfer_shortcuts=result.allow_transfer_shortcuts
             )
@@ -214,7 +214,7 @@ def avg_shortest_in_city(
     result_dict: dict[str, tuple[float, float, float, float]] = {}
     len_dict: dict[str, int] = {}
     for station in stations:
-        _, _, _, result = shortest_in_city(
+        *_, result = shortest_in_city(
             limit_start, limit_end, (city, station, start_date),
             include_lines=include_lines, exclude_lines=exclude_lines,
             exclude_virtual=exclude_virtual, exclude_edge=exclude_edge, include_express=include_express
@@ -318,6 +318,9 @@ def get_waiting_time(
     *, exclude_transfer: bool = False, allow_transfer_shortcuts: bool | None = None
 ) -> float:
     """ Get total waiting time in a path """
+    use_overrides = allow_transfer_shortcuts is None or allow_transfer_shortcuts == path_info[2].allow_transfer_shortcuts
+    if use_overrides and path_info[2].scored_waiting is not None and path_info[2].scored_walking is not None:
+        return path_info[2].scored_waiting + (0 if exclude_transfer else path_info[2].scored_walking)
     if allow_transfer_shortcuts is None:
         allow_transfer_shortcuts = path_info[2].allow_transfer_shortcuts
     total_waiting = 0.0
@@ -335,12 +338,16 @@ def get_waiting_time(
         if exclude_transfer and i < len(path_info[1]) - 1:
             next_train = path_info[1][i + 1][1]
             if not isinstance(next_train, tuple):
-                total_waiting -= get_station_transfer_time(
-                    transfer_dict, next_station,
-                    train.line, train.direction, next_train.line, next_train.direction,
-                    path_info[2].start_date, cur_time[0], cur_time[1],
-                    allow_transfer_shortcuts=allow_transfer_shortcuts
-                )[0][0]
+                overrides = path_info[2].transfer_overrides if use_overrides else None
+                if overrides is not None and i in overrides:
+                    total_waiting -= overrides[i][0][0]
+                else:
+                    total_waiting -= get_station_transfer_time(
+                        transfer_dict, next_station,
+                        train.line, train.direction, next_train.line, next_train.direction,
+                        path_info[2].start_date, cur_time[0], cur_time[1],
+                        allow_transfer_shortcuts=allow_transfer_shortcuts
+                    )[0][0]
     return total_waiting
 
 

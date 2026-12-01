@@ -7,18 +7,22 @@
 from __future__ import annotations
 
 from bisect import bisect_left
-from dataclasses import dataclass
+from copy import copy
+from dataclasses import dataclass, field
 from datetime import date, time, timedelta
+from functools import partial
 from math import floor, ceil
 from typing import Any
 
 from src.bfs.common import VTSpec, Path
+from src.bfs.same_line import SameLineContext, find_unnecessary_change, transfer_options
+from src.bfs.score import ScoreCalculator
 from src.city.line import Line, station_full_name
 from src.city.through_spec import ThroughSpec
 from src.city.train_route import TrainRoute
-from src.city.transfer import Transfer, format_transfer_data, get_station_transfer_time
+from src.city.transfer import Transfer, TransferData, format_transfer_data, get_station_transfer_time
 from src.common.common import diff_time, format_duration, get_time_str, add_min, suffix_s, distance_str, \
-    get_time_repr, from_minutes, TimeSpec
+    get_time_repr, from_minutes, to_minutes, TimeSpec
 from src.fare.fare import Fare
 from src.routing.through_train import ThroughTrain, find_through_train
 from src.routing.train import Train
@@ -30,25 +34,58 @@ NextTrainIndex = dict[
 ]
 
 
+@dataclass(frozen=True, slots=True)
+class ScoreDetails:
+    """ Score and transfer details recorded by a weighted timetable search. """
+
+    transfer_overrides: dict[int, tuple[TransferData, bool]]
+    generalized_score: float
+    actual_changes: int
+    waiting: int
+    walking: int
+    fastest_duration: int | None = None
+
+
+@dataclass(slots=True)
+class SearchNetwork:
+    """ Additional connections used to simplify a reconstructed search path """
+
+    virtual_transfers: dict[tuple[str, str], Transfer]
+    through: dict[ThroughSpec, list[ThroughTrain]]
+    calculator: ScoreCalculator | None = field(default=None, compare=False, repr=False)
+
+
 class BFSResult:
     """ Contains the result of searching for each station """
 
-    def __init__(self, station: str, start_date: date,
-                 initial_time: time, initial_day: bool,
-                 arrival_time: time, arrival_day: bool,
-                 prev_station: str | None = None, prev_train: Train | VTSpec | None = None,
-                 *, force_next_day: bool = False, allow_transfer_shortcuts: bool = True,
-                 search_options: BFSOptions | None = None,
-                 transfer_dict: dict[str, Transfer] | None = None) -> None:
+    def __init__(
+        self, station: str, start_date: date,
+        initial: TimeSpec, arrival: TimeSpec,
+        prev_station: str | None = None, prev_train: Train | VTSpec | None = None,
+        *, force_next_day: bool = False, allow_transfer_shortcuts: bool = True,
+        search_options: BFSOptions | None = None,
+        transfer_dict: dict[str, Transfer] | None = None,
+        search_network: SearchNetwork | None = None,
+        score_details: ScoreDetails | None = None
+    ) -> None:
         """ Constructor """
         self.station = station
         self.start_date = start_date
-        self.initial_time, self.initial_day = initial_time, initial_day
-        self.arrival_time, self.arrival_day = arrival_time, arrival_day
+        self.initial_time, self.initial_day = initial
+        self.arrival_time, self.arrival_day = arrival
         self.prev_station, self.prev_train = prev_station, prev_train
         self.force_next_day = force_next_day
         self.allow_transfer_shortcuts = allow_transfer_shortcuts
         self.search_options, self.transfer_dict = search_options, transfer_dict
+        self.search_network = search_network
+        self.resolved_path: Path | None = None
+        self.transfer_overrides = None if score_details is None else score_details.transfer_overrides
+        self.generalized_score = None if score_details is None else score_details.generalized_score
+        self.actual_changes = None if score_details is None else score_details.actual_changes
+        self.scored_waiting = None if score_details is None else score_details.waiting
+        self.scored_walking = None if score_details is None else score_details.walking
+        self.fastest_duration = None if score_details is None else score_details.fastest_duration
+        self.pending_walking = 0
 
     def initial_time_str(self) -> str:
         """ Get string representation of initial time """
@@ -73,8 +110,10 @@ class BFSResult:
             return self.prev_station, self.prev_train.line.name, self.prev_train.direction
         return self.prev_station, self.prev_train[2][0], self.prev_train[2][1]
 
-    def shortest_path(self, results: dict[tuple[str, str, str], BFSResult]) -> Path:
-        """ Return the shortest path """
+    def shortest_path(self, results: dict[tuple[str, str, str], BFSResult], *, normalize: bool = True) -> Path:
+        """ Reconstruct the path, optionally removing avoidable train changes. """
+        if self.resolved_path is not None:
+            return list(self.resolved_path)
         prev_station = self.prev_station
         prev_train = self.prev_train
         path: Path = []
@@ -104,9 +143,59 @@ class BFSResult:
         else:
             next_station = self.station if len(path) == 1 else path[1][0]
             path = combine_trains([(prev_station, prev_train)], [path[0]], next_station) + path[1:]
-        if self.search_options is not None and self.transfer_dict is not None:
-            path = remove_unnecessary_train_changes(path, self.station, self.transfer_dict, self.search_options)
+        if normalize and self.search_options is not None and self.transfer_dict is not None:
+            path = remove_unnecessary_train_changes(
+                path, self.station, self.transfer_dict, self.search_options,
+                network=self.search_network
+            )
+            return self.set_resolved_path(path)
         return path
+
+    def set_resolved_path(self, path: Path) -> Path:
+        """ Store a final path and synchronize its arrival with its last segment """
+        self.pending_walking = 0
+        path = list(path)
+        if self.search_options is not None and self.search_network is not None:
+            index = 0
+            while index < len(path):
+                if isinstance(path[index][1], Train):
+                    index += 1
+                    continue
+                if index == 0:
+                    ready = to_minutes(*self.search_options.start_time)
+                else:
+                    start_station, train = path[index - 1]
+                    assert isinstance(train, Train)
+                    ready = to_minutes(*train.arrival_time_after(start_station, path[index][0]))
+                while index < len(path) and not isinstance(path[index][1], Train):
+                    station, walk = path[index]
+                    assert not isinstance(walk, Train)
+                    transfer = self.search_network.virtual_transfers.get((walk[0], walk[1]))
+                    if transfer is None:
+                        break
+                    choices = transfer_options(
+                        transfer, walk[2], ready, day=self.search_options.start_date,
+                        deadline=47 * 60 + 59,
+                        allow_transfer_shortcuts=self.search_options.allow_transfer_shortcuts,
+                        exclude_edge=self.search_options.exclude_edge
+                    )
+                    if not choices:
+                        break
+                    walk_start, duration, data, special = min(choices, key=lambda choice: choice[0] + choice[1])
+                    ready = walk_start + duration
+                    path[index] = (station, (walk[0], walk[1], walk[2], data, special))
+                    index += 1
+                else:
+                    if index == len(path):
+                        self.arrival_time, self.arrival_day = from_minutes(ready)
+                    continue
+                # Keep the existing metadata if a virtual connection cannot be resolved.
+                break
+        last_station, last = path[-1]
+        if isinstance(last, Train):
+            self.arrival_time, self.arrival_day = last.arrival_time_after(last_station, self.station)
+        self.resolved_path = path
+        return list(path)
 
     def total_duration(self) -> int:
         """ Get total duration """
@@ -133,17 +222,22 @@ class BFSResult:
         """ Return string representation of the total transfer, etc. """
         have_dist, _, sum_dist, sum_stairs = total_transfer_duration(
             self.start_date, path, transfer_dict, through_dict,
-            allow_transfer_shortcuts=self.allow_transfer_shortcuts
+            allow_transfer_shortcuts=self.allow_transfer_shortcuts, transfer_overrides=self.transfer_overrides
         )
         indent_str = "    " * indent
-        return (f"{indent_str}{self.time_str()}\n" +
-                f"{indent_str}Total time: {format_duration(self.total_duration())}, " +
-                f"total distance: {distance_str(self.total_distance(path))}, " +
-                suffix_s("station", len(expand_path(path, self.station))) + ", " +
-                suffix_s("transfer", total_transfer(path, through_dict=through_dict)) +
-                ("" if not have_dist or (sum_dist == 0 and sum_stairs == 0)
-                 else f" (total {sum_dist}m + {sum_stairs} stairs)") +
-                ("" if fare_str is None or fare_str == "" else ", fare = " + fare_str) + ".")
+        return (
+            f"{indent_str}{self.time_str()}\n" +
+            f"{indent_str}Total time: {format_duration(self.total_duration())}, " +
+            f"total distance: {distance_str(self.total_distance(path))}, " +
+            suffix_s("station", len(expand_path(path, self.station))) + ", " +
+            suffix_s(
+                "transfer", self.actual_changes if self.actual_changes is not None
+                else total_transfer(path, through_dict=through_dict)
+            ) + (
+                "" if not have_dist or (sum_dist == 0 and sum_stairs == 0)
+                else f" (total {sum_dist}m + {sum_stairs} stairs)"
+            ) + ("" if fare_str is None or fare_str == "" else ", fare = " + fare_str) + "."
+        )
 
     def pretty_print(
         self, results: dict[tuple[str, str, str], BFSResult], lines: dict[str, Line],
@@ -160,17 +254,17 @@ class BFSResult:
     ) -> None:
         """ Print the shortest path """
         indent_str = "    " * indent
-        if fare_rules is None:
-            fare_splits = []
+        fare_splits = [] if fare_rules is None else fare_rules.get_fare(lines, path, self.station, self.start_date)
+        if not fare_splits:
+            fare_rules = None
             splits = [(path[0][0], "", "")]
             total_fare = ""
             splitter = ""
             separator = ""
             continuer = ""
         else:
-            fare_splits = fare_rules.get_fare(lines, path, self.station, self.start_date)
+            assert fare_rules is not None
             splits = [(x[0], x[1], x[2]) for x in fare_splits]
-            assert len(fare_splits) > 0, path
             total_fare = fare_rules.currency_str(sum(x[-1] for x in fare_splits))
             splitter = "-" * len(total_fare) + " "
             half = (len(total_fare) - 1) // 2
@@ -194,11 +288,17 @@ class BFSResult:
         last_station: str | None = None
         last_train: Train | None = None
         last_virtual: VTSpec | None = None
+        first_virtual_station: str | None = None
+        virtual_minutes = 0.0
         cur_date = self.start_date
         split_indexes: list[int] = [0]
         for i, (station, train) in enumerate(path):
             if not isinstance(train, Train):
                 # Print virtual transfer information only
+                if last_virtual is None:
+                    first_virtual_station = train[0]
+                    virtual_minutes = 0.0
+                virtual_minutes += train[3][0]
                 start_station = lines[train[2][0]].station_full_name(train[0])
                 start_line = lines[train[2][0]].full_name()
                 end_station = lines[train[2][2]].station_full_name(train[1])
@@ -214,27 +314,31 @@ class BFSResult:
             if last_train is not None:
                 # Display transfer information
                 assert last_station is not None
-                if station not in last_train.line.stations:
-                    # Must have happened a virtual transfer
-                    assert last_virtual is not None and last_virtual[1] == station, (station, train)
-                    last_time, last_day = last_train.arrival_time_after(last_station, last_virtual[0])
-                    transfer_time, special = last_virtual[3], False
+                transfer_time: TransferData
+                if last_virtual is not None:
+                    assert last_virtual[1] == station and first_virtual_station is not None, (station, train)
+                    last_time, last_day = last_train.arrival_time_after(last_station, first_virtual_station)
+                    transfer_time = (virtual_minutes, None, None)
+                    special = False
                 else:
                     last_time, last_day = last_train.arrival_time_after(last_station, station)
-                    transfer_time, special = get_station_transfer_time(
-                        transfer_dict, station,
-                        last_train.line, last_train.direction,
-                        train.line, train.direction,
-                        cur_date, last_time, last_day,
-                        allow_transfer_shortcuts=self.allow_transfer_shortcuts
-                    )
+                    if self.transfer_overrides is not None and i - 1 in self.transfer_overrides:
+                        transfer_time, special = self.transfer_overrides[i - 1]
+                    else:
+                        transfer_time, special = get_station_transfer_time(
+                            transfer_dict, station,
+                            last_train.line, last_train.direction,
+                            train.line, train.direction,
+                            cur_date, last_time, last_day,
+                            allow_transfer_shortcuts=self.allow_transfer_shortcuts
+                        )
 
                 total_waiting = diff_time(start_time, last_time, start_day, last_day)
                 if total_waiting < 0:
                     assert self.force_next_day, self
                     total_waiting += 24 * 60
                     cur_date += timedelta(days=1)
-                if station in last_train.line.stations:
+                if last_virtual is None:
                     assert transfer_time[0] <= total_waiting, (last_train, station, train)
                     if through_dict is None:
                         last_through = None
@@ -259,12 +363,17 @@ class BFSResult:
                                              (" (special time)" if special else ""))
                 if total_waiting > transfer_time[0]:
                     line_list.append("Waiting time: " + suffix_s("minute", total_waiting - transfer_time[0]))
+            elif last_virtual is not None:
+                total_waiting = diff_time(start_time, self.initial_time, start_day, self.initial_day)
+                if total_waiting > virtual_minutes:
+                    line_list.append("Waiting time: " + suffix_s("minute", total_waiting - virtual_minutes))
 
             # Display train information
             next_station = self.station if i == len(path) - 1 else path[i + 1][0]
             line_list.append(train.two_station_str(station, next_station))
             last_station = station
             last_train = train
+            last_virtual, first_virtual_station, virtual_minutes = None, None, 0.0
 
         assert len(split_indexes) == len(splits), (splits, split_indexes)
         splits.append((self.station, "", ""))
@@ -427,7 +536,8 @@ def total_transfer(path: Path, *, through_dict: dict[ThroughSpec, list[ThroughTr
 def total_transfer_duration(
     start_date: date, path: Path, transfer_dict: dict[str, Transfer],
     through_dict: dict[ThroughSpec, list[ThroughTrain]] | None = None,
-    *, allow_transfer_shortcuts: bool = True
+    *, allow_transfer_shortcuts: bool = True,
+    transfer_overrides: dict[int, tuple[TransferData, bool]] | None = None
 ) -> tuple[bool, float, int, int]:
     """ Get the sum of all transfer times """
     assert len(path) > 0, path
@@ -458,13 +568,16 @@ def total_transfer_duration(
 
         # Process normal transfer
         next_time, next_day = train.arrival_time_after(station, next_station)
-        transfer_time, _ = get_station_transfer_time(
-            transfer_dict, next_station,
-            train.line, train.direction,
-            next_train.line, next_train.direction,
-            start_date, next_time, next_day,
-            allow_transfer_shortcuts=allow_transfer_shortcuts
-        )
+        if transfer_overrides is not None and i in transfer_overrides:
+            transfer_time, _ = transfer_overrides[i]
+        else:
+            transfer_time, _ = get_station_transfer_time(
+                transfer_dict, next_station,
+                train.line, train.direction,
+                next_train.line, next_train.direction,
+                start_date, next_time, next_day,
+                allow_transfer_shortcuts=allow_transfer_shortcuts
+            )
         have_dist = have_dist and (transfer_time[1] is not None and transfer_time[2] is not None)
         sum_duration += transfer_time[0]
         sum_distance += transfer_time[1] or 0
@@ -486,16 +599,24 @@ def path_distance(path: Path, end_station: str) -> int:
 def path_index(
     result: BFSResult, path: Path, transfer_dict: dict[str, Transfer],
     through_dict: dict[ThroughSpec, list[ThroughTrain]] | None = None
-) -> tuple[int | float | tuple, ...]:
+) -> tuple[int, int, int, int, int, int]:
     """ Index to compare paths """
-    # Every virtual transfer counts as two transfers
+    network = result.search_network
+    selected_through = through_dict if through_dict is not None else (network.through if network is not None else {})
+    if network is not None and selected_through is network.through:
+        if network.calculator is None or network.calculator.transfers is not transfer_dict:
+            network.calculator = ScoreCalculator(transfer_dict, selected_through)
+        calculator = network.calculator
+    else:
+        calculator = ScoreCalculator(transfer_dict, selected_through)
+    details = calculator.breakdown((result.total_duration(), path, result), cache=False)
+
+    # Twice the weighted transfer count keeps half-transfers exact.
     result2 = (
         result.total_duration(),
-        total_transfer(path) + len([1 for _, train in path if not isinstance(train, Train)]),
-        total_transfer_duration(
-            result.start_date, path, transfer_dict, through_dict,
-            allow_transfer_shortcuts=result.allow_transfer_shortcuts
-        )[1:],
+        2 * details.changes + details.virtual,
+        details.walking,
+        details.waiting,
         len(expand_path(path, result.station)),
         result.total_distance(path),
     )
@@ -516,10 +637,10 @@ def superior_path(
         return duration1 < duration2
     if path1 is None:
         assert results is not None
-        path1 = result1.shortest_path(results)
+        path1 = result1.shortest_path(results, normalize=False)
     if path2 is None:
         assert results is not None
-        path2 = result2.shortest_path(results)
+        path2 = result2.shortest_path(results, normalize=False)
     return path_index(
         result1, path1, transfer_dict, through_dict
     ) < path_index(
@@ -566,72 +687,37 @@ class BFSOptions:
 
 def remove_unnecessary_train_changes(
     path: Path, end_station: str, transfer_dict: dict[str, Transfer], options: BFSOptions, *,
-    protected_stations: set[str] | None = None
+    network: SearchNetwork | None = None, protected_stations: set[str] | None = None
 ) -> Path:
-    """ Board a following same-line train earlier when the existing connection permits it. """
+    """ Replace avoidable same-line changes while preserving the surrounding journey. """
+    if not any(
+        isinstance(first[1], Train) and isinstance(second[1], Train) and
+        first[1].line.name == second[1].line.name for first, second in zip(path, path[1:])
+    ):
+        return list(path)
+    virtual = {} if network is None else network.virtual_transfers
+    through = {} if network is None else network.through
+    continuations = set()
+    for spec, services in through.items():
+        if spec.covers(options.start_date):
+            for service in services:
+                for first, second in zip(spec.spec, spec.spec[1:]):
+                    continuations.add((id(service.trains[first[0].name]), id(service.trains[second[0].name])))
+    deadline = 47 * 60 + 59
+    get_options = partial(
+        transfer_options, day=options.start_date, deadline=deadline,
+        allow_transfer_shortcuts=options.allow_transfer_shortcuts, exclude_edge=options.exclude_edge
+    )
+    initial_direction = options.initial_line_direction
+    context = SameLineContext(
+        to_minutes(*options.start_time), deadline, transfer_dict, virtual, get_options, continuations,
+        None if initial_direction is None else (initial_direction[0].name, initial_direction[1]),
+        protected_stations
+    )
     path = list(path)
-    i = 0
-    while i + 1 < len(path):
-        station, first = path[i]
-        change_station, second = path[i + 1]
-        next_station = end_station if i + 2 == len(path) else path[i + 2][0]
-        if not isinstance(first, Train) or not isinstance(second, Train) or \
-                first.line != second.line or first.direction != second.direction or \
-                station not in second.departure_time or station in second.skip_stations or \
-                not second.can_reach(station, change_station) or not second.can_reach(station, next_station) or \
-                change_station not in second.two_station_interval(station, next_station):
-            i += 1
-            continue
-
-        if protected_stations:
-            earlier_stops = set(first.two_station_interval(station, change_station)) & protected_stations
-            second_stops = set(second.two_station_interval(station, change_station))
-            if any(stop not in second_stops or (stop != station and not second.can_reach(station, stop))
-                   for stop in earlier_stops):
-                i += 1
-                continue
-
-        if i == 0:
-            if station != options.start_station:
-                i += 1
-                continue
-            ready = options.start_time
-            if options.initial_line_direction is not None:
-                line, direction = options.initial_line_direction
-                if line == second.line and direction != second.direction:
-                    i += 1
-                    continue
-                transfer, _ = get_station_transfer_time(
-                    transfer_dict, station, line, direction, second.line, second.direction,
-                    options.start_date, *ready, allow_transfer_shortcuts=options.allow_transfer_shortcuts
-                )
-                ready = add_min(ready[0], options.process(transfer[0]), ready[1])
-        else:
-            previous_station, previous = path[i - 1]
-            if not isinstance(previous, Train):
-                if previous[1] != station:
-                    i += 1
-                    continue
-                if i == 1:
-                    arrival = options.start_time
-                else:
-                    prior_station, prior = path[i - 2]
-                    if not isinstance(prior, Train):
-                        i += 1
-                        continue
-                    arrival = prior.arrival_time_after(prior_station, previous_station)
-                ready = add_min(arrival[0], options.process(previous[3][0]), arrival[1])
-            else:
-                arrival = previous.arrival_time_after(previous_station, station)
-                transfer, _ = get_station_transfer_time(
-                    transfer_dict, station, previous.line, previous.direction, second.line, second.direction,
-                    options.start_date, *arrival, allow_transfer_shortcuts=options.allow_transfer_shortcuts
-                )
-                ready = add_min(arrival[0], options.process(transfer[0]), arrival[1])
-        if get_time_str(*ready) <= get_time_str(*second.departure_time[station]):
-            path[i:i + 2] = [(station, second)]
-        else:
-            i += 1
+    while (change := find_unnecessary_change(context, path, end_station, complete=True)) is not None:
+        index, train = change
+        path[index:index + 2] = [(path[index][0], train)]
     return path
 
 
@@ -642,6 +728,7 @@ def bfs(
     *, options: BFSOptions
 ) -> dict[tuple[str, str, str], BFSResult]:
     """ Search for the shortest path (by time) to every station """
+    network = SearchNetwork(virtual_dict, through_dict)
     # Construct a station -> (line, direction) dict
     station_dict: dict[str, list[tuple[Line, str]]] = {}
     for line in lines.values():
@@ -702,12 +789,12 @@ def bfs(
                 queue.append((new_station, line.name, direction))
                 results[(new_station, line.name, direction)] = BFSResult(
                     new_station, options.start_date,
-                    start_time, start_day,
-                    next_time, next_day,
+                    (start_time, start_day),
+                    (next_time, next_day),
                     options.start_station, (
                         options.start_station, new_station, (fr_line, fr_dir, to_line, to_dir), transfer_time, special
                     ), allow_transfer_shortcuts=options.allow_transfer_shortcuts,
-                    search_options=options, transfer_dict=transfer_dict
+                    search_options=options, transfer_dict=transfer_dict, search_network=network
                 )
     in_queue = set(queue)
     next_train_index: NextTrainIndex = {}
@@ -792,16 +879,16 @@ def bfs(
 
                 next_result = BFSResult(
                     next_station, options.start_date,
-                    start_time, start_day,
-                    next_time, next_day,
+                    (start_time, start_day),
+                    (next_time, next_day),
                     station, next_train,
                     allow_transfer_shortcuts=options.allow_transfer_shortcuts,
-                    search_options=options, transfer_dict=transfer_dict
+                    search_options=options, transfer_dict=transfer_dict, search_network=network
                 )
                 new_key = (next_station, next_train.line.name, next_train.direction)
                 if (
                     key not in results or
-                    next_station not in [x[0] for x in results[key].shortest_path(results)]
+                    next_station not in [x[0] for x in results[key].shortest_path(results, normalize=False)]
                 ) and (new_key not in results or superior_path(
                     results, next_result, results[new_key], transfer_dict, through_dict
                 )):
@@ -850,17 +937,19 @@ def bfs(
             next_time, next_day = add_min(cur_time, options.process(transfer_time[0]), cur_day)
             new_result = BFSResult(
                 station, options.start_date,
-                start_time, start_day,
-                next_time, next_day,
+                (start_time, start_day),
+                (next_time, next_day),
                 prev_station if new_station == station else station,
                 prev_train if new_station == station else (station, new_station, transfer_spec, transfer_time, special),
                 allow_transfer_shortcuts=options.allow_transfer_shortcuts,
-                search_options=options, transfer_dict=transfer_dict
+                search_options=options, transfer_dict=transfer_dict, search_network=network
             )
+            if new_station == station:
+                new_result.pending_walking = options.process(transfer_time[0])
             new_key = (new_station, new_line.name, new_direction)
             if (
                 key not in results or
-                new_station not in [x[0] for x in results[key].shortest_path(results)]
+                new_station not in [x[0] for x in results[key].shortest_path(results, normalize=False)]
             ) and (new_key not in results or superior_path(
                 results, new_result, results[new_key], transfer_dict, through_dict
             )):
@@ -878,9 +967,13 @@ def get_result(
 ) -> tuple[tuple[str, str, str], BFSResult] | None:
     """ Get the result for a specific station """
     candidate: tuple[tuple[str, str, str], BFSResult] | None = None
-    for key, result in results.items():
+    for key, original in results.items():
         if key[0] != end_station:
             continue
+        result = copy(original)
+        path = result.shortest_path(results)
+        if result.resolved_path is None:
+            result.set_resolved_path(path)
         if candidate is None:
             candidate = (key, result)
             continue

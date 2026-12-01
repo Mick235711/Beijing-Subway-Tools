@@ -8,8 +8,8 @@ from dataclasses import dataclass, replace
 from datetime import date
 from typing import Callable
 
-from src.bfs.bfs import Path, BFSResult, bfs, expand_path, superior_path, path_index, get_result, combine_trains, \
-    BFSOptions, remove_unnecessary_train_changes
+from src.bfs.bfs import Path, BFSResult, SearchNetwork, bfs, expand_path, superior_path, path_index, get_result, \
+    combine_trains, BFSOptions, remove_unnecessary_train_changes
 from src.city.line import Line
 from src.city.through_spec import ThroughSpec
 from src.city.transfer import Transfer
@@ -239,11 +239,17 @@ def k_shortest_path(
             new_result.initial_time = inner_options.start_time[0]
             new_result.initial_day = inner_options.start_time[1]
             final_path = merge_path(limit_path(pk_path, station, options.end_station), new_path, options.end_station)
-            final_path = remove_unnecessary_train_changes(final_path, options.end_station, transfer_dict, inner_options)
+            final_path = remove_unnecessary_train_changes(
+                final_path, options.end_station, transfer_dict, inner_options,
+                network=SearchNetwork(virtual_dict, through_dict)
+            )
             fixed_path = fix_path(
                 final_path, virtual_dict, inner_options.start_date,
                 allow_transfer_shortcuts=inner_options.allow_transfer_shortcuts
             )
+            new_result.search_options = inner_options
+            new_result.set_resolved_path(fixed_path)
+            fixed_path = new_result.shortest_path(bfs_result)
             new_candidate = (new_result, fixed_path)
 
             found = equivalent_path(new_candidate[1], first_path)

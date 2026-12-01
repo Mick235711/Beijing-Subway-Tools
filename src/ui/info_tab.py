@@ -19,7 +19,7 @@ from src.routing.train import Train
 from src.ui.common import get_line_selector_options, MAX_TRANSFER_LINE_COUNT, LINE_TYPES, get_date_input, \
     get_all_trains, find_train_id, find_first_train, get_line_row, get_line_html, get_station_html, get_station_row
 from src.ui.drawers import refresh_line_drawer, get_line_badge, refresh_station_drawer, refresh_drawer, \
-    refresh_train_drawer
+    refresh_train_drawer, CARD_CAPTION, CARD_TEXT
 
 
 @binding.bindable_dataclass
@@ -45,8 +45,8 @@ def calculate_line_rows(lines: dict[str, Line], through_specs: list[ThroughSpec]
             "name_sort": to_pinyin(line.name)[0],
             "line_type": [(x, LINE_TYPES[x][0], LINE_TYPES[x][1]) for x in line.line_type()] + (
                 [("Through", LINE_TYPES["Through"][0], LINE_TYPES["Through"][1])] if any(
-                    any(l.name == line.name for l, _, _, _ in spec.spec) and
-                    all(l.name in lines.keys() for l, _, _, _ in spec.spec) for spec in through_specs
+                    any(l.name == line.name for l, *_ in spec.spec) and
+                    all(l.name in lines.keys() for l, *_ in spec.spec) for spec in through_specs
                 ) else []
             ),
             "start_station": get_station_row(line.stations[0], line),
@@ -226,21 +226,18 @@ def info_tab(city: City, data: InfoData) -> None:
         ).bind_value(data, "exclude_lines")
 
     with ui.row():
-        card_caption = "text-subtitle-1 font-bold"
-        card_text = "text-h5"
+        with ui.card():
+            with ui.card_section():
+                ui.label("City").classes(CARD_CAPTION)
+                ui.label(city.name).classes(CARD_TEXT)
 
         with ui.card():
             with ui.card_section():
-                ui.label("City").classes(card_caption)
-                ui.label(city.name).classes(card_text)
-
-        with ui.card():
-            with ui.card_section():
-                ui.label("Lines").classes(card_caption)
+                ui.label("Lines").classes(CARD_CAPTION)
                 ui.label().bind_text_from(
                     data, "lines",
                     backward=lambda l: str(len(l))
-                ).classes(card_text)
+                ).classes(CARD_TEXT)
 
         with ui.card():
             ui.tooltip().bind_text_from(
@@ -248,11 +245,11 @@ def info_tab(city: City, data: InfoData) -> None:
                 backward=lambda l: f"Recounting for each line: {sum(len(line.stations) for line in l.values())}"
             )
             with ui.card_section():
-                ui.label("Stations").classes(card_caption)
+                ui.label("Stations").classes(CARD_CAPTION)
                 ui.label().bind_text_from(
                     data, "station_lines",
                     backward=lambda sl: str(len(sl))
-                ).classes(card_text)
+                ).classes(CARD_TEXT)
 
         with ui.card():
             ui.tooltip().bind_text_from(
@@ -260,11 +257,11 @@ def info_tab(city: City, data: InfoData) -> None:
                 backward=lambda l: (str(int(sum(line.total_distance() for line in l.values()))) + "m")
             )
             with ui.card_section():
-                ui.label("Total Distance").classes(card_caption)
+                ui.label("Total Distance").classes(CARD_CAPTION)
                 ui.label().bind_text_from(
                     data, "lines",
                     backward=lambda l: distance_str(sum(line.total_distance() for line in l.values()))
-                ).classes(card_text)
+                ).classes(CARD_TEXT)
 
         with ui.card():
             ui.tooltip().bind_text_from(
@@ -278,14 +275,14 @@ def info_tab(city: City, data: InfoData) -> None:
                 ) + " per segment"
             )
             with ui.card_section():
-                ui.label("Average Distance Per Line").classes(card_caption)
+                ui.label("Average Distance Per Line").classes(CARD_CAPTION)
                 ui.label().bind_text_from(
                     data, "lines",
                     backward=lambda l: (
                         "N/A" if len(l) == 0 else
                         distance_str(sum(line.total_distance() for line in l.values()) / len(l))
                     )
-                ).classes(card_text)
+                ).classes(CARD_TEXT)
 
         def set_transfer_detail(value: bool) -> None:
             """ Set transfer detail visibility """
@@ -309,24 +306,24 @@ def info_tab(city: City, data: InfoData) -> None:
                 ))
             )
             with ui.card_section():
-                ui.label("Transfer Stations").classes(card_caption)
+                ui.label("Transfer Stations").classes(CARD_CAPTION)
                 ui.label().bind_text_from(
                     data, "station_lines",
                     backward=lambda sl: str(len([station for station, lines in sl.items() if len(lines) > 1]))
-                ).classes(card_text)
+                ).classes(CARD_TEXT)
 
         transfer_cards = {}
         for line_cnt in range(2, MAX_TRANSFER_LINE_COUNT + 1):
             with ui.card().classes("cursor-pointer").on("click", lambda: set_transfer_detail(False)) as transfer_card:
                 transfer_cards[line_cnt] = transfer_card
                 with ui.card_section():
-                    ui.label("Station With " + suffix_s("Line", line_cnt)).classes(card_caption)
+                    ui.label("Station With " + suffix_s("Line", line_cnt)).classes(CARD_CAPTION)
                     ui.label().bind_text_from(
                         data, "station_lines",
                         backward=lambda sl, lc=line_cnt: str(len(  # type: ignore
                             [station for station, lines in sl.items() if len(lines) == lc]
                         ))
-                    ).classes(card_text)
+                    ).classes(CARD_TEXT)
         set_transfer_detail(False)
         line_indexes = {line.index: line for line in city.lines.values()}
 
