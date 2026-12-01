@@ -96,7 +96,7 @@ async def main_page(city_name: str) -> None:
                 ui.label(f"Selected City: {city_name}")
                 ui.button(on_click=lambda: ui.navigate.to("/"), icon="change_circle")
 
-    with ui.tab_panels(tabs, value=info_tab_name, on_change=on_tab_change).classes("w-full") as panels:
+    with ui.tab_panels(tabs, value=info_tab_name, on_change=on_tab_change).classes("w-full main-tab-panels") as panels:
         info_data = InfoData(city.lines, city.station_lines, [], [])
         default_line = get_default_line(city.lines)
         trains_data = TrainsData(

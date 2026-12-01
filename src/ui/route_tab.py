@@ -70,6 +70,7 @@ class RouteAnalysisOptions:
     """ Route-timing policies shared by route discovery and analysis """
 
     allow_transfer_shortcuts: bool = True
+    exclude_edge: bool = False
 
 
 def is_necessary(city: City, route: Route, index: int) -> bool:
@@ -324,16 +325,25 @@ def route_tab(city: City) -> None:
 
         client = analyze_button.client
         analyze_button.set_enabled(False)
+        exclude_edge = analysis_options.exclude_edge
         path_list, through_dict = await handle_progress(
             progress, analyze_routes, city, current_routes, start_date,
-            allow_transfer_shortcuts=analysis_options.allow_transfer_shortcuts
+            allow_transfer_shortcuts=analysis_options.allow_transfer_shortcuts, exclude_edge=exclude_edge
         )
         if client.is_deleted:
             return
         with client:
             ui.notify("Analysis finished!", type="positive")
         analyze_button.set_enabled(True)
-        await display_data.refresh(start_date=start_date, path_list=path_list, through_dict=through_dict, metric="time")
+        await display_data.refresh(
+            start_date=start_date, path_list=path_list, through_dict=through_dict, metric="time",
+            exclude_edge=exclude_edge
+        )
+
+    with ui.row().classes("w-full items-center justify-center gap-x-4"):
+        ui.label("Transfer settings").classes("font-semibold")
+        ui.switch("Allow transfer shortcuts").bind_value(analysis_options, "allow_transfer_shortcuts")
+        ui.switch("Add transfer buffer").bind_value(analysis_options, "exclude_edge")
 
     with ui.tabs().classes("w-full") as add_route_tabs:
         ui.tab("Add routes via").props("disable")
@@ -352,7 +362,6 @@ def route_tab(city: City) -> None:
             add_route_map(city, on_route_change, lambda route: display_route(city.lines, route))
     with ui.row().classes("items-center w-full flex-nowrap"):
         date_input = get_date_input(label="Riding date")
-        ui.switch("Allow transfer shortcuts").bind_value(analysis_options, "allow_transfer_shortcuts")
         analyze_button = ui.button("Start Analyze", on_click=on_start_click)
         analyze_button.set_enabled(False)
         progress = ui.linear_progress(size="20px", show_value=False).props("instant-feedback").classes("flex-1")
@@ -577,7 +586,7 @@ async def get_kth_routes(
     progress_callback: Callable[[int, int], None], city: City, start_station: str, end_station: str,
     start_date: date, start_time: TimeSpec | None, k: int,
     *, metric: RouteMetric, exclude_virtual: bool = False, include_express: bool = False,
-    allow_transfer_shortcuts: bool = True
+    allow_transfer_shortcuts: bool = True, exclude_edge: bool = False
 ) -> list[PathInfo] | list[StaticPathInfo] | None:
     """ Analyze selected routes """
     lines = city.lines
@@ -593,7 +602,7 @@ async def get_kth_routes(
                 {} if exclude_virtual else city.virtual_transfers,
                 options=KBFSOptions(end_station, k, BFSOptions(
                     start_station, start_date, start_time,
-                    include_express=include_express,
+                    include_express=include_express, exclude_edge=exclude_edge,
                     allow_transfer_shortcuts=allow_transfer_shortcuts
                 )),
                 progress_callback=progress_callback
@@ -603,6 +612,7 @@ async def get_kth_routes(
                 scored_paths, city, train_dict, through_dict, start_station, end_station,
                 start_date, start_time, options=ScoredPathOptions(
                     k, metric, virtual_transfers=not exclude_virtual, include_express=include_express,
+                    exclude_edge=exclude_edge,
                     allow_transfer_shortcuts=allow_transfer_shortcuts
                 ), progress_callback=progress_callback
             )
@@ -659,16 +669,19 @@ def add_route_top(
             return
 
         requested_k = int(kth_select.value)
+        exclude_edge = analysis_options.exclude_edge
+        metric = metric_select.value
         calc_button.set_enabled(False)
         results = await handle_progress(
             progress, get_kth_routes, city, start_station.value, end_station.value,
             start_date, start_time, requested_k,
-            metric=metric_select.value, exclude_virtual=(not virtual_switch.value),
-            include_express=express_switch.value, allow_transfer_shortcuts=analysis_options.allow_transfer_shortcuts
+            metric=metric, exclude_virtual=(not virtual_switch.value),
+            include_express=express_switch.value, allow_transfer_shortcuts=analysis_options.allow_transfer_shortcuts,
+            exclude_edge=exclude_edge
         )
         calc_button.set_enabled(True)
         await kth_table.refresh(
-            metric=metric_select.value, start_date=start_date, results=results, requested_k=requested_k
+            metric=metric, start_date=start_date, results=results, requested_k=requested_k, exclude_edge=exclude_edge
         )
 
     with ui.column().classes("w-full"):
@@ -703,7 +716,8 @@ def add_route_top(
 def kth_table(
     city: City, on_route_change: Callable[[Route | list[Route]], None],
     *, metric: RouteMetric | None = None, start_date: date | None = None,
-    results: list[PathInfo] | list[StaticPathInfo] | None = None, requested_k: int | None = None
+    results: list[PathInfo] | list[StaticPathInfo] | None = None, requested_k: int | None = None,
+    exclude_edge: bool = False
 ) -> None:
     """ Display the top kth route calculated """
     if metric is None or start_date is None:
@@ -864,7 +878,7 @@ def get_target_arrival(info_dict: dict[str, PathInfo], cur_time: time) -> tuple[
 
 async def analyze_routes(
     progress_callback: Callable[[int, int], None], city: City, routes: list[Route], start_date: date,
-    *, allow_transfer_shortcuts: bool = True
+    *, allow_transfer_shortcuts: bool = True, exclude_edge: bool = False
 ) -> tuple[list[PathData], dict[ThroughSpec, list[ThroughTrain]]]:
     """ Analyze selected routes """
     lines = city.lines
@@ -876,7 +890,8 @@ async def analyze_routes(
             i: (reduce_abstract_path(city.lines, route[0], route[1]), route[1])
             for i, route in enumerate(routes)
         }, start_date,
-        progress_callback=progress_callback, use_process_pool=True, allow_transfer_shortcuts=allow_transfer_shortcuts
+        progress_callback=progress_callback, use_process_pool=True, allow_transfer_shortcuts=allow_transfer_shortcuts,
+        exclude_edge=exclude_edge
     )
     path_list: list[PathData] = []
     for i, paths in path_dict.items():
@@ -1208,7 +1223,7 @@ def display_data(
     city: City, *, start_date: date | None = None,
     path_list: list[PathData] | None = None,
     through_dict: dict[ThroughSpec, list[ThroughTrain]] | None = None,
-    metric: AnalysisMetric = "time"
+    metric: AnalysisMetric = "time", exclude_edge: bool = False
 ) -> None:
     """ Display analysis data """
     if start_date is None or path_list is None or through_dict is None:

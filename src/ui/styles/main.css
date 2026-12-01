@@ -1,3 +1,13 @@
+.nicegui-content {
+    min-height: inherit;
+    padding: 0;
+}
+
+.main-tab-panels {
+    flex-grow: 1;
+    padding-left: 0.5rem;
+}
+
 .drawers-line-timeline .q-timeline__subtitle {
     margin-bottom: 0;
     padding-right: 16px !important;
