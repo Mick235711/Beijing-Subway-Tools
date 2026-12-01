@@ -554,11 +554,13 @@ def assign_loop_next(
         found_train.loop_prev = train
 
     # Assign first trains to start route
-    for train in trains[routes_dict.index([base_route])]:
-        assert train.routes == [base_route], train
+    for train in trains_all:
         if train.loop_prev is None:
             assert loop_start_route is not None, train
-            train.routes = [loop_start_route]
+            routes = [route for route in train.routes if route != base_route]
+            if loop_start_route not in routes:
+                routes.append(loop_start_route)
+            train.routes = routes
     return trains
 
 
