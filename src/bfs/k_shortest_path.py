@@ -219,12 +219,15 @@ def k_shortest_path(
             else:
                 line_direction = (lines[saved_train[2][2]], saved_train[2][3])
                 saved_arrival_time = add_min(
-                    saved_arrival_time[0], inner_options.process(saved_train[3][0]), saved_arrival_time[1]
+                    saved_arrival_time[0], inner_options.process_edge(saved_train[3][0], exclude_edge=False),
+                    saved_arrival_time[1]
                 )
             bfs_result = bfs(lines, train_dict, through_dict, transfer_dict, virtual_dict, options=replace(
                 inner_options,
                 start_station=station, start_time=saved_arrival_time,
                 initial_line_direction=(None if i == 0 else line_direction),
+                initial_train=(saved_train if i > 0 and isinstance(saved_train, Train) else None),
+                initial_virtual_transfer=(i > 0 and not isinstance(saved_train, Train)),
                 exclude_stations={x[0] for x in trace[:i]}, exclude_edges=exclude_edges
             ))
             if saved_train != train:

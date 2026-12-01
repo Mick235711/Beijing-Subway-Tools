@@ -18,9 +18,11 @@ from src.bfs.bfs import BFSResult, bfs, expand_path, get_result, BFSOptions
 from src.bfs.common import AbstractPath, Path as BFSPath
 from src.city.city import City
 from src.city.line import Line
+from src.city.through_spec import ThroughSpec
 from src.city.transfer import Transfer, get_station_transfer_time
-from src.common.common import add_min_tuple, from_minutes, get_time_repr, TimeSpec
+from src.common.common import add_min_tuple, from_minutes, get_time_repr, to_minutes, TimeSpec
 from src.dist_graph.shortest_path import Graph, Path, shortest_path
+from src.routing.through_train import ThroughTrain, parse_through_train
 from src.routing.train import Train
 
 
@@ -126,6 +128,10 @@ def simplify_path(path: Path, end_station: str) -> AbstractPath:
     return new_path
 
 
+class NoTrainConnection(AssertionError):
+    """ No train can realize an abstract line segment on either service day. """
+
+
 def resolve_line_segment(
     lines: dict[str, Line], train_dict: dict[str, dict[str, dict[str, list[Train]]]],
     station: str, next_station: str, line_name: str, direction: str,
@@ -149,14 +155,15 @@ def resolve_line_segment(
             continue
         result = found[1]
         return result, result.shortest_path(results), query_date, forced_next_day
-    raise AssertionError((station, next_station, line_name, direction, cur_date, cur_tuple))
+    raise NoTrainConnection((station, next_station, line_name, direction, cur_date, cur_tuple))
 
 
 def to_trains(
     lines: dict[str, Line], train_dict: dict[str, dict[str, dict[str, list[Train]]]],
     transfer_dict: dict[str, Transfer], virtual_dict: dict[tuple[str, str], Transfer],
     path: Path, end_station: str, cur_date: date, cur_time: time, cur_day: bool = False,
-    *, exclude_edge: bool = False, allow_transfer_shortcuts: bool = True
+    *, exclude_edge: bool = False, allow_transfer_shortcuts: bool = True,
+    through_dict: dict[ThroughSpec, list[ThroughTrain]] | None = None
 ) -> tuple[BFSResult, BFSPath]:
     """ Query timetable to resolve paths back to possible trains """
     # FIXME: There is no guarantee that time-eager path is best for score
@@ -166,6 +173,7 @@ def to_trains(
     cur_tuple = (cur_time, cur_day)
     final_new_path: BFSPath = []
     force_next_day = False
+    continuation: tuple[Train, TimeSpec] | None = None
     for i, (station, line_direction) in enumerate(new_path):
         next_station = end_station if i == len(new_path) - 1 else new_path[i + 1][0]
         if line_direction is None:
@@ -191,16 +199,41 @@ def to_trains(
                     from_line_name, from_direction, to_line_name, to_direction
                 ), transfer_time, is_special)
             ))
-            cur_tuple = add_min_tuple(cur_tuple, BFSOptions.process_edge(transfer_time[0], exclude_edge=exclude_edge))
+            cur_tuple = add_min_tuple(cur_tuple, BFSOptions.process_edge(
+                transfer_time[0], exclude_edge=exclude_edge and i + 1 < len(new_path) and new_path[i + 1][1] is not None
+            ))
+            continuation = None
             continue
 
         # Normal line, find a suitable train
         line_name, direction = line_direction
         line = lines[line_name]
-        segment_result, segment_path, cur_date, used_next_day = resolve_line_segment(
-            lines, train_dict, station, next_station, line_name, direction,
-            cur_date, cur_tuple, exclude_edge=exclude_edge
-        )
+        through_train = None if continuation is None else continuation[0]
+        can_continue = continuation is not None and through_train is not None and through_train.line.name == line_name and \
+            through_train.direction == direction and through_train.can_reach(station, next_station) and \
+            to_minutes(*through_train.departure_time[station]) >= to_minutes(*continuation[1])
+        try:
+            segment_result, segment_path, segment_date, used_next_day = resolve_line_segment(
+                lines, train_dict, station, next_station, line_name, direction,
+                cur_date, cur_tuple, exclude_edge=exclude_edge
+            )
+        except NoTrainConnection:
+            if not can_continue:
+                raise
+            segment_result = None
+            segment_path = []
+            segment_date, used_next_day = cur_date, False
+        if can_continue and through_train is not None and continuation is not None:
+            through_arrival = through_train.arrival_time_after(station, next_station)
+            if segment_result is None or used_next_day or to_minutes(*through_arrival) <= to_minutes(
+                segment_result.arrival_time, segment_result.arrival_day
+            ):
+                segment_result = BFSResult(next_station, cur_date, continuation[1], through_arrival)
+                segment_path = [(station, through_train)]
+                segment_date, used_next_day = cur_date, False
+        assert segment_result is not None
+        cur_date = segment_date
+        continuation = None
         final_new_path.extend(segment_path)
         force_next_day = force_next_day or used_next_day
 
@@ -208,6 +241,17 @@ def to_trains(
         cur_tuple = (segment_result.arrival_time, segment_result.arrival_day)
         if i == len(new_path) - 1 or new_path[i + 1][1] is None:
             continue
+        last_train = segment_path[-1][1] if segment_path else None
+        if isinstance(last_train, Train) and through_dict is not None:
+            for spec, services in through_dict.items():
+                if not spec.covers(cur_date):
+                    continue
+                for service in services:
+                    for first, second in zip(spec.spec, spec.spec[1:]):
+                        following = service.trains[second[0].name]
+                        if service.trains[first[0].name] is last_train and following.stations[0] == next_station:
+                            continuation = (following, cur_tuple)
+                            break
         transfer_time, is_special = get_station_transfer_time(
             transfer_dict, next_station,
             line, direction,
@@ -219,7 +263,8 @@ def to_trains(
 
     return BFSResult(
         end_station, start_date, start_tuple, cur_tuple,
-        force_next_day=force_next_day, allow_transfer_shortcuts=allow_transfer_shortcuts
+        force_next_day=force_next_day, allow_transfer_shortcuts=allow_transfer_shortcuts,
+        search_options=BFSOptions(path[0][0], start_date, start_tuple, exclude_edge=exclude_edge)
     ), final_new_path
 
 
@@ -280,7 +325,8 @@ global single_station_bfs
 def single_station_bfs(
     city: City, graph: Graph, train_dict: dict[str, dict[str, dict[str, list[Train]]]],
     start_date: date, start_time: time, start_day: bool, start_station: str,
-    *, data_source: str = "station", fare_mode: bool = False
+    *, data_source: str = "station", fare_mode: bool = False, exclude_edge: bool = False,
+    through_dict: dict[ThroughSpec, list[ThroughTrain]] | None = None
 ) -> tuple[str, dict[str, tuple[Path, BFSResult, BFSPath]]]:
     """ BFS single-source from a single station """
     shortest_dict = shortest_path(
@@ -290,7 +336,7 @@ def single_station_bfs(
     for end_station, (dist, path) in shortest_dict.items():
         bfs_result, bfs_path = to_trains(
             city.lines, train_dict, city.transfers, city.virtual_transfers,
-            path, end_station, start_date, start_time, start_day
+            path, end_station, start_date, start_time, start_day, exclude_edge=exclude_edge, through_dict=through_dict
         )
         result[end_station] = (path, bfs_result, bfs_path)
     return start_station, result
@@ -299,16 +345,18 @@ def single_station_bfs(
 def all_bfs_path(
     city: City, graph: Graph, train_dict: dict[str, dict[str, dict[str, list[Train]]]],
     start_date: date, start_time: time, start_day: bool = False,
-    *, data_source: str = "station", fare_mode: bool = False
+    *, data_source: str = "station", fare_mode: bool = False, exclude_edge: bool = False
 ) -> dict[str, dict[str, tuple[Path, BFSResult, BFSPath]]]:
     """ Get BFS paths between all pairs of stations """
     with tqdm(desc="Calculating Paths", total=len(list(graph.keys()))) as bar:
+        through_dict = parse_through_train(train_dict, city.through_specs)[1] if exclude_edge else {}
         executor_cls = ProcessPoolExecutor if mp.parent_process() is None else ThreadPoolExecutor
         with executor_cls() as executor:
             processed_dict: dict[str, dict[str, tuple[Path, BFSResult, BFSPath]]] = {}
             work = partial(
                 single_station_bfs, city, graph, train_dict,
-                start_date, start_time, start_day, data_source=data_source, fare_mode=fare_mode
+                start_date, start_time, start_day, data_source=data_source, fare_mode=fare_mode,
+                exclude_edge=exclude_edge, through_dict=through_dict
             )
             iterator = executor.map(work, list(graph.keys()), chunksize=50)
             for start_station, result in iterator:
@@ -323,13 +371,14 @@ def to_trains_wrap(
     lines: dict[str, Line], train_dict: dict[str, dict[str, dict[str, list[Train]]]],
     transfer_dict: dict[str, Transfer], virtual_dict: dict[tuple[str, str], Transfer],
     path: Path, end_station: str, cur_date: date, minute: int,
-    *, exclude_edge: bool = False, allow_transfer_shortcuts: bool = True
+    *, exclude_edge: bool = False, allow_transfer_shortcuts: bool = True,
+    through_dict: dict[ThroughSpec, list[ThroughTrain]] | None = None
 ) -> tuple[time, bool, tuple[BFSResult, BFSPath]]:
     """ Wrap around the to_trains() method """
     start_time, start_day = from_minutes(minute)
     return start_time, start_day, to_trains(
         lines, train_dict, transfer_dict, virtual_dict, path, end_station, cur_date, start_time, start_day,
-        exclude_edge=exclude_edge, allow_transfer_shortcuts=allow_transfer_shortcuts
+        exclude_edge=exclude_edge, allow_transfer_shortcuts=allow_transfer_shortcuts, through_dict=through_dict
     )
 
 
@@ -351,13 +400,14 @@ def all_time_path(
             start_station, second_station
         ))
     )
+    _, through_dict = parse_through_train(train_dict, city.through_specs)
     with tqdm(desc=(prefix + "Calculating " + city.station_full_name(start_station)), total=len(all_list)) as bar:
         executor_cls = ProcessPoolExecutor if mp.parent_process() is None else ThreadPoolExecutor
         with executor_cls() as executor:
             work = partial(
                 to_trains_wrap, city.lines, train_dict, city.transfers, city.virtual_transfers,
                 path, end_station, start_date,
-                exclude_edge=exclude_edge, allow_transfer_shortcuts=allow_transfer_shortcuts
+                exclude_edge=exclude_edge, allow_transfer_shortcuts=allow_transfer_shortcuts, through_dict=through_dict
             )
             iterator = executor.map(work, all_list, chunksize=50)
             for start_time, start_day, (bfs_result, bfs_path) in iterator:
@@ -375,7 +425,8 @@ def to_trains_wrap_multi(
     paths: dict[int, tuple[Path, str]], lines: dict[str, Line], train_dict: dict[str, dict[str, dict[str, list[Train]]]],
     transfer_dict: dict[str, Transfer], virtual_dict: dict[tuple[str, str], Transfer],
     cur_date: date, minute_tuple: tuple[int, int],
-    *, exclude_edge: bool = False, allow_transfer_shortcuts: bool = True
+    *, exclude_edge: bool = False, allow_transfer_shortcuts: bool = True,
+    through_dict: dict[ThroughSpec, list[ThroughTrain]] | None = None
 ) -> tuple[int, time, bool, tuple[BFSResult, BFSPath]]:
     """ Wrap around the to_trains() method with multiple paths """
     index, minute = minute_tuple
@@ -383,7 +434,7 @@ def to_trains_wrap_multi(
     start_time, start_day = from_minutes(minute)
     return index, start_time, start_day, to_trains(
         lines, train_dict, transfer_dict, virtual_dict, path, end_station, cur_date, start_time, start_day,
-        exclude_edge=exclude_edge, allow_transfer_shortcuts=allow_transfer_shortcuts
+        exclude_edge=exclude_edge, allow_transfer_shortcuts=allow_transfer_shortcuts, through_dict=through_dict
     )
 
 
@@ -405,6 +456,7 @@ def all_time_paths(
             path[0][0], path[1][0] if len(path) > 1 else end_station
         ))
     )]
+    _, through_dict = parse_through_train(train_dict, city.through_specs)
     bar = None if progress_callback is not None else tqdm(desc="Calculating", total=len(all_list))
     try:
         if use_process_pool is None:
@@ -413,7 +465,8 @@ def all_time_paths(
         with executor_cls() as executor:
             work = partial(
                 to_trains_wrap_multi, paths, city.lines, train_dict, city.transfers, city.virtual_transfers,
-                start_date, exclude_edge=exclude_edge, allow_transfer_shortcuts=allow_transfer_shortcuts
+                start_date, exclude_edge=exclude_edge, allow_transfer_shortcuts=allow_transfer_shortcuts,
+                through_dict=through_dict
             )
             iterator = executor.map(work, all_list, chunksize=50)
             last_progress_time = monotonic()

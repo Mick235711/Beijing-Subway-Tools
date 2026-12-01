@@ -6,11 +6,10 @@
 # Libraries
 from dataclasses import dataclass
 from datetime import date
-from math import ceil, floor
 from typing import Callable
 
 from src.bfs.common import Path
-from src.city.transfer import Transfer, TransferData, TransferSpec
+from src.city.transfer import Transfer, TransferData, TransferSpec, transfer_boarding_minutes
 from src.common.common import from_minutes, to_minutes
 from src.routing.train import Train
 
@@ -42,7 +41,7 @@ def transfer_options(
             )
         except (AssertionError, KeyError):
             continue
-        walk = floor(data[0]) if exclude_edge else ceil(data[0])
+        walk = transfer_boarding_minutes(data[0], exclude_edge=exclude_edge)
         options.append((start, walk, data, is_special))
     return options
 
@@ -59,6 +58,7 @@ class SameLineContext:
     continuations: set[tuple[int, int]]
     initial_line_direction: tuple[str, str] | None = None
     protected_stations: set[str] | None = None
+    boarding_margin: int = 0
 
 
 def _continues(context: SameLineContext, first: Train, second: Train) -> bool:
@@ -110,8 +110,10 @@ def _can_follow(context: SameLineContext, first: Train | None, path: Path, index
         departure = to_minutes(*following.departure_time[station])
         if first is None:
             return arrival <= departure
-        if first.line.name == following.line.name or _continues(context, first, following):
+        if _continues(context, first, following):
             return arrival <= departure
+        if first.line.name == following.line.name:
+            return arrival + context.boarding_margin <= departure
         transfer = context.transfers.get(station)
         if transfer is None:
             return False
@@ -130,7 +132,7 @@ def _can_follow(context: SameLineContext, first: Train | None, path: Path, index
         options = context.transfer_options(transfer, virtual[2], ready)
         if not options:
             return False
-        ready = min(start + walk for start, walk, _, _ in options)
+        ready = min(start + walk - context.boarding_margin for start, walk, _, _ in options)
         incoming = virtual[2][2:]
         index += 1
     if index == len(path):
@@ -138,7 +140,7 @@ def _can_follow(context: SameLineContext, first: Train | None, path: Path, index
     station, following = path[index]
     assert isinstance(following, Train)
     return incoming == (following.line.name, following.direction) and \
-        ready <= to_minutes(*following.departure_time[station])
+        ready + context.boarding_margin <= to_minutes(*following.departure_time[station])
 
 
 def _can_board(context: SameLineContext, path: Path, index: int, train: Train) -> bool:

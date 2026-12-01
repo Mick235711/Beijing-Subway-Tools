@@ -10,9 +10,9 @@ from typing import TypeVar
 
 from src.city.line import Line
 from src.city.through_spec import ThroughSpec
-from src.common.common import format_duration, distance_str, speed_str, segment_speed, diff_time_tuple, TimeSpec, get_time_str
+from src.common.common import format_duration, distance_str, speed_str, segment_speed, diff_time_tuple, TimeSpec, \
+    get_time_str
 from src.routing.train import Train, get_train_id
-
 
 V = TypeVar("V")
 
@@ -304,6 +304,21 @@ def find_through_train(
             if train in through_train.trains.values():
                 return through_spec, through_train
     return None
+
+
+def is_through_connection(first: Train, second: Train, station: str, specs: Iterable[ThroughSpec]) -> bool:
+    """ Match adjacent records of the same through vehicle, including independently parsed trains. """
+    if first.stations[-1] != station or second.stations[0] != station or \
+            first.end_time() != second.arrival_time.get(station):
+        return False
+    for spec in specs:
+        for before, after in zip(spec.spec, spec.spec[1:]):
+            if (first.line.name == before[0].name and first.direction == before[1] and
+                    first.date_group == before[2].name and before[3] in first.routes and
+                    second.line.name == after[0].name and second.direction == after[1] and
+                    second.date_group == after[2].name and after[3] in second.routes):
+                return True
+    return False
 
 
 def reorganize_and_parse_train(

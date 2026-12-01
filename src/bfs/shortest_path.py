@@ -218,7 +218,7 @@ def get_kth_path(
             results = [
                 to_trains(
                     lines, train_dict, city.transfers, virtual_transfers, path, end[0],
-                    start_date, start_time, start_day, exclude_edge=args.exclude_edge
+                    start_date, start_time, start_day, exclude_edge=args.exclude_edge, through_dict=through_dict
                 )
                 for _, path in static_results
             ]

@@ -11,7 +11,6 @@ from copy import copy
 from dataclasses import dataclass, field
 from datetime import date, time, timedelta
 from functools import partial
-from math import floor, ceil
 from typing import Any
 
 from src.bfs.common import VTSpec, Path
@@ -20,7 +19,8 @@ from src.bfs.score import ScoreCalculator
 from src.city.line import Line, station_full_name
 from src.city.through_spec import ThroughSpec
 from src.city.train_route import TrainRoute
-from src.city.transfer import Transfer, TransferData, format_transfer_data, get_station_transfer_time
+from src.city.transfer import Transfer, TransferData, format_transfer_data, get_station_transfer_time, \
+    transfer_boarding_minutes
 from src.common.common import diff_time, format_duration, get_time_str, add_min, suffix_s, distance_str, \
     get_time_repr, from_minutes, to_minutes, TimeSpec
 from src.fare.fare import Fare
@@ -86,6 +86,8 @@ class BFSResult:
         self.scored_walking = None if score_details is None else score_details.walking
         self.fastest_duration = None if score_details is None else score_details.fastest_duration
         self.pending_walking = 0
+        self.previous_key_override: tuple[str, str, str] | None = None
+        self.through_only = False
 
     def initial_time_str(self) -> str:
         """ Get string representation of initial time """
@@ -105,6 +107,8 @@ class BFSResult:
 
     def prev_key(self) -> tuple[str, str, str]:
         """ Generate key for result_dict """
+        if self.previous_key_override is not None:
+            return self.previous_key_override
         assert self.prev_station is not None and self.prev_train is not None, (self.station, self.prev_station)
         if isinstance(self.prev_train, Train):
             return self.prev_station, self.prev_train.line.name, self.prev_train.direction
@@ -182,7 +186,8 @@ class BFSResult:
                     if not choices:
                         break
                     walk_start, duration, data, special = min(choices, key=lambda choice: choice[0] + choice[1])
-                    ready = walk_start + duration
+                    boarding_follows = index + 1 < len(path) and isinstance(path[index + 1][1], Train)
+                    ready = walk_start + duration - int(self.search_options.exclude_edge and not boarding_follows)
                     path[index] = (station, (walk[0], walk[1], walk[2], data, special))
                     index += 1
                 else:
@@ -339,7 +344,6 @@ class BFSResult:
                     total_waiting += 24 * 60
                     cur_date += timedelta(days=1)
                 if last_virtual is None:
-                    assert transfer_time[0] <= total_waiting, (last_train, station, train)
                     if through_dict is None:
                         last_through = None
                     else:
@@ -349,6 +353,7 @@ class BFSResult:
                         # We have a through-train transfer
                         line_list.append(f"(Pass-through at {full_name})")
                     else:
+                        assert transfer_time[0] <= total_waiting, (last_train, station, train)
                         if (station, train.line.name, train.direction) in splits:
                             split_indexes.append(len(line_list))
                         if last_train.line == train.line:
@@ -669,6 +674,8 @@ class BFSOptions:
     start_date: date
     start_time: TimeSpec
     initial_line_direction: tuple[Line, str] | None = None
+    initial_train: Train | None = None
+    initial_virtual_transfer: bool = False
     exclude_stations: set[str] | None = None
     exclude_edges: dict[str, set[tuple[Line, str]]] | None = None  # station -> line, direction
     exclude_edge: bool = False
@@ -677,8 +684,8 @@ class BFSOptions:
 
     @staticmethod
     def process_edge(value: float, *, exclude_edge: bool) -> int:
-        """ Process a float value to an integer based on exclude_edge option """
-        return floor(value) if exclude_edge else ceil(value)
+        """ Round walking time and add the optional boarding margin. """
+        return transfer_boarding_minutes(value, exclude_edge=exclude_edge)
 
     def process(self, value: float) -> int:
         """ Process a float value to an integer based on exclude_edge option """
@@ -712,7 +719,7 @@ def remove_unnecessary_train_changes(
     context = SameLineContext(
         to_minutes(*options.start_time), deadline, transfer_dict, virtual, get_options, continuations,
         None if initial_direction is None else (initial_direction[0].name, initial_direction[1]),
-        protected_stations
+        protected_stations, boarding_margin=int(options.exclude_edge)
     )
     path = list(path)
     while (change := find_unnecessary_change(context, path, end_station, complete=True)) is not None:
@@ -729,6 +736,17 @@ def bfs(
 ) -> dict[tuple[str, str, str], BFSResult]:
     """ Search for the shortest path (by time) to every station """
     network = SearchNetwork(virtual_dict, through_dict)
+    continuations: dict[tuple[int, str, str, str], list[Train]] = {}
+    for spec, services in through_dict.items():
+        if not spec.covers(options.start_date):
+            continue
+        for service in services:
+            for first, second in zip(spec.spec, spec.spec[1:]):
+                previous = service.trains[first[0].name]
+                following = service.trains[second[0].name]
+                station = previous.stations[-1]
+                if following.stations[0] == station:
+                    continuations.setdefault((id(previous), station, following.line.name, following.direction), []).append(following)
     # Construct a station -> (line, direction) dict
     station_dict: dict[str, list[tuple[Line, str]]] = {}
     for line in lines.values():
@@ -751,7 +769,10 @@ def bfs(
         starting_time_dict = {}
         for line, direction in station_dict[options.start_station]:
             if line.name == initial_line.name and direction == initial_direction:
-                starting_time_dict[(line.name, direction)] = (start_time, start_day)
+                starting_time_dict[(line.name, direction)] = add_min(
+                    start_time, int(options.exclude_edge and (options.initial_train is not None or
+                                                               options.initial_virtual_transfer)), start_day
+                )
             elif line.name != initial_line.name:
                 transfer_time, _ = transfer_dict[options.start_station].get_transfer_time(
                     initial_line, initial_direction, line, direction,
@@ -797,11 +818,13 @@ def bfs(
                     search_options=options, transfer_dict=transfer_dict, search_network=network
                 )
     in_queue = set(queue)
+    through_directions: dict[tuple[str, str, str], str] = {}
     next_train_index: NextTrainIndex = {}
     multiple_route_patterns: dict[tuple[str, str], bool] = {}
     while len(queue) > 0:
         key, queue = queue[0], queue[1:]
         station, line_name, direction = key
+        direction = through_directions.get(key, direction)
         line = lines[line_name]
         in_queue.remove(key)
         if station == options.start_station:
@@ -843,9 +866,29 @@ def bfs(
         if same_line_arrival and not multiple_route_patterns[(line_name, direction)]:
             next_trains = []
         else:
-            next_trains = find_next_train(
-                train_dict, options.start_date, cur_time, cur_day, station, line, direction, next_train_index
+            board_time, board_day = cur_time, cur_day
+            if same_line_arrival and options.exclude_edge:
+                board_time, board_day = add_min(cur_time, 1, cur_day)
+            through_only = key in results and results[key].through_only
+            next_trains = [] if through_only else find_next_train(
+                train_dict, options.start_date, board_time, board_day, station, line, direction, next_train_index
             )
+            if through_only and isinstance(prev_train, Train):
+                for continuation in continuations.get((id(prev_train), station, line_name, direction), []):
+                    depart_time, depart_day = continuation.departure_time[station]
+                    if diff_time(depart_time, cur_time, depart_day, cur_day) >= 0 and continuation not in next_trains:
+                        next_trains.append(continuation)
+            if station == options.start_station and options.initial_train is not None:
+                initial_train = options.initial_train
+                candidates = continuations.get((id(initial_train), station, line_name, direction), [])
+                if initial_train.line.name == line_name and initial_train.direction == direction:
+                    candidates = [initial_train, *candidates]
+                for continuation in candidates:
+                    if station not in continuation.departure_time:
+                        continue
+                    depart_time, depart_day = continuation.departure_time[station]
+                    if diff_time(depart_time, start_time, depart_day, start_day) >= 0 and continuation not in next_trains:
+                        next_trains.append(continuation)
         if same_line_arrival:
             assert isinstance(prev_train, Train)
             # Continuing on prev_train was already relaxed to every downstream stop. Re-scan the
@@ -885,6 +928,8 @@ def bfs(
                     allow_transfer_shortcuts=options.allow_transfer_shortcuts,
                     search_options=options, transfer_dict=transfer_dict, search_network=network
                 )
+                if key in through_directions:
+                    next_result.previous_key_override = key
                 new_key = (next_station, next_train.line.name, next_train.direction)
                 if (
                     key not in results or
@@ -945,7 +990,9 @@ def bfs(
                 search_options=options, transfer_dict=transfer_dict, search_network=network
             )
             if new_station == station:
-                new_result.pending_walking = options.process(transfer_time[0])
+                new_result.pending_walking = options.process_edge(transfer_time[0], exclude_edge=False)
+                if key in results:
+                    new_result.previous_key_override = results[key].previous_key_override
             new_key = (new_station, new_line.name, new_direction)
             if (
                 key not in results or
@@ -957,6 +1004,23 @@ def bfs(
                 if new_key not in in_queue:
                     in_queue.add(new_key)
                     queue.append(new_key)
+
+            if new_station == station and isinstance(prev_train, Train) and continuations.get(
+                (id(prev_train), station, new_line.name, new_direction)
+            ):
+                through_key = (station, new_line.name, f"{new_direction}\0through-{id(prev_train)}")
+                through_result = copy(new_result)
+                through_result.arrival_time, through_result.arrival_day = cur_time, cur_day
+                through_result.pending_walking = 0
+                through_result.through_only = True
+                through_directions[through_key] = new_direction
+                if through_key not in results or superior_path(
+                    results, through_result, results[through_key], transfer_dict, through_dict
+                ):
+                    results[through_key] = through_result
+                    if through_key not in in_queue:
+                        in_queue.add(through_key)
+                        queue.append(through_key)
 
     return results
 

@@ -21,7 +21,6 @@ from src.routing.through_train import ThroughTrain, get_train_set
 from src.routing.train import Train
 from src.stats.common import display_first, parse_args_through
 
-
 PINYIN_OVERRIDES = {
     "长春桥": ["chang", "chun", "qiao"],
     "长椿街": ["chang", "chun", "jie"],

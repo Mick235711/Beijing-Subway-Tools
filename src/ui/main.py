@@ -27,7 +27,6 @@ from src.ui.stats_tab import stats_tab, StatsData, train_chart_data, speed_graph
 from src.ui.timetable_tab import get_train_dict, timetable_tab, TimetableData
 from src.ui.trains_tab import get_train_list, trains_tab, TrainsData
 
-
 STYLES_DIR = Path(ui_package.__file__).resolve().parent / "styles"
 
 

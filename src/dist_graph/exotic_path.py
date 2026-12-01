@@ -16,6 +16,7 @@ from tqdm import tqdm
 from src.bfs.avg_shortest_time import PathInfo, path_shorthand
 from src.bfs.bfs import total_transfer, expand_path, single_bfs, get_result
 from src.bfs.common import Path
+from src.bfs.common import to_abstract
 from src.city.ask_for_city import ask_for_date, ask_for_time
 from src.city.city import City
 from src.city.line import Line, station_full_name
@@ -23,7 +24,6 @@ from src.city.through_spec import ThroughSpec
 from src.city.transfer import Transfer
 from src.common.common import diff_time, suffix_s, format_duration, distance_str, to_pinyin, parse_comma_list, to_list, \
     get_time_repr, to_minutes, TimeSpec
-from src.bfs.common import to_abstract
 from src.dist_graph.adaptor import get_dist_graph, all_bfs_path
 from src.dist_graph.shortest_path import Graph
 from src.fare.fare import Fare
@@ -47,7 +47,7 @@ def all_station_bfs(
         for start_time, start_day in time_set:
             bfs_dict = all_bfs_path(
                 city, graph, train_dict, start_date, start_time, start_day,
-                data_source=data_source, fare_mode=(data_source == "fare")
+                data_source=data_source, fare_mode=(data_source == "fare"), exclude_edge=exclude_edge
             )
             for fr, to_dict in bfs_dict.items():
                 if fr not in results:
@@ -122,7 +122,7 @@ def all_path(
         assert data_source in ["station", "distance", "fare"], data_source
         bfs_dict = all_bfs_path(
             city, graph, train_dict, start_date, start_time, start_day,
-            data_source=data_source, fare_mode=(data_source == "fare")
+            data_source=data_source, fare_mode=(data_source == "fare"), exclude_edge=exclude_edge
         )
         return {fr: {to: (diff_time(
             result.arrival_time, start_time,
@@ -234,7 +234,7 @@ def main() -> None:
         parser.add_argument("--exclude-virtual", nargs="?", const="all", default="none",
                             choices=["none", "all", "base", "compare"], help="Exclude virtual transfers")
         parser.add_argument("--exclude-single", action="store_true", help="Exclude single-direction lines")
-        parser.add_argument("--exclude-edge", action="store_true", help="Exclude edge case in transfer")
+        parser.add_argument("--exclude-edge", action="store_true", help="Require an extra minute before transfer boarding")
         parser.add_argument("--include-express", nargs="?", const="all", default="none",
                             choices=["none", "all", "base", "compare"], help="Include non-essential use of express lines")
         parser.add_argument("-p", "--pair-source", choices=["all", "line"],
@@ -253,8 +253,8 @@ def main() -> None:
     if ("fare" in [args.data_source, args.compare_against] or "fare" in delta_metric) and city.fare_rules is None:
         print("Error: no fare rules defined for this city!")
         return
-    if (args.exclude_edge or args.include_express != "none") and "time" not in [args.data_source, args.compare_against]:
-        print("Warning: --exclude-edge/--include-express ignored in non-time mode.")
+    if args.include_express != "none" and "time" not in [args.data_source, args.compare_against]:
+        print("Warning: --include-express ignored in non-time mode.")
     start_date = ask_for_date()
     start_time, start_day = ask_for_time()
 

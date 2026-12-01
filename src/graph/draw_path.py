@@ -90,9 +90,11 @@ def fetch_longest_path_result(args: argparse.Namespace) -> tuple[City, DrawDict]
     """ Fetch longest-path algorithm results """
     parser = argparse.ArgumentParser(prog="--longest-args")
     longest_args(parser)
-    city, route, end_station = find_longest(parser.parse_args(
+    inner_args = parser.parse_args(
         [] if args.longest_args is None else shlex.split(args.longest_args)
-    ))
+    )
+    inner_args.exclude_edge = inner_args.exclude_edge or args.exclude_edge
+    city, route, end_station = find_longest(inner_args)
     splits = split_n(route, args.num_path)
     return city, [
         (i, chunk, end_station if i == len(splits) - 1 else splits[i + 1][0][0])

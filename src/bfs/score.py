@@ -135,7 +135,6 @@ class ScoreCalculator:
             ride = result.total_duration() - waiting - walking
         else:
             ride = walking = changes = 0
-            exclude_edge = result.search_options is not None and result.search_options.exclude_edge
             previous: Train | None = None
             previous_arrival = 0
             previous_spec = None
@@ -144,7 +143,7 @@ class ScoreCalculator:
             cursor = to_minutes(result.initial_time, result.initial_day)
             for index, (station, train) in enumerate(path):
                 if not isinstance(train, Train):
-                    duration = BFSOptions.process_edge(train[3][0], exclude_edge=exclude_edge)
+                    duration = BFSOptions.process_edge(train[3][0], exclude_edge=False)
                     walking += duration
                     cursor += duration
                     via_virtual = True
@@ -173,7 +172,7 @@ class ScoreCalculator:
                                 result.start_date + timedelta(days=previous_day_shift // (24 * 60)), *previous_spec,
                                 allow_transfer_shortcuts=result.allow_transfer_shortcuts
                             )
-                            walking += BFSOptions.process_edge(transfer[0][0], exclude_edge=exclude_edge)
+                            walking += BFSOptions.process_edge(transfer[0][0], exclude_edge=False)
                 end = result.station if index + 1 == len(path) else path[index + 1][0]
                 arrival_spec = (
                     train.departure_time[station] if station == end

@@ -518,7 +518,7 @@ options:
                         Selection Mode
   --output-format {long,short}
                         Display Format
-  --exclude-edge        Exclude edge case in transfer
+  --exclude-edge        Require an extra minute before transfer boarding
   --exclude-virtual     Exclude virtual transfers
   --full-mode {direction,true_full}
                         Only include train that runs the full journey
@@ -793,7 +793,7 @@ options:
   -x, --exclude-lines EXCLUDE_LINES
                         Exclude lines
   --exclude-virtual     Exclude virtual transfers
-  --exclude-edge        Exclude edge case in transfer
+  --exclude-edge        Require an extra minute before transfer boarding
   --include-express     Include non-essential use of express lines
   --exclude-single      Exclude single-direction lines
 ```
@@ -825,8 +825,10 @@ minimum/maximum timetable realizations are reported separately for each of the K
 **NOTE: Larger `-k` value will result in longer computation time.**
 
 `--exclude-edge` is a common flag that is present in most of the programs below too.
-When specified, it will assume a "slower" person and round up the transfer time.
-In this mode, you can no longer have a 0-minute waiting time (i.e., after transfer just enough time to board).
+When specified, a train change requires at least one whole minute after the transfer time rounded up
+to the next minute. Same-line changes between different trains also require one minute; remaining on a
+through train is exempt. A virtual transfer at the start requires the margin before boarding, while a
+virtual transfer ending the journey does not.
 
 `--include-express` is also a common flag that is present in most of the programs below.
 When specified, higher-fare lines like Airport Express will be allowed to be utilized in all cases, even if
@@ -969,7 +971,7 @@ options:
   -x EXCLUDE_LINES, --exclude-lines EXCLUDE_LINES
                         Exclude lines
   --exclude-virtual     Exclude virtual transfers
-  --exclude-edge        Exclude edge case in transfer
+  --exclude-edge        Require an extra minute before transfer boarding
   --include-express     Include non-essential use of express lines
 ```
 Find the average shortest time (shortest time average over every minute in a day), starting from a station.
@@ -1065,7 +1067,7 @@ options:
   -x, --exclude-lines EXCLUDE_LINES
                         Exclude lines
   --exclude-virtual     Exclude virtual transfers
-  --exclude-edge        Exclude edge case in transfer
+  --exclude-edge        Require an extra minute before transfer boarding
   -a, --all             Calculate all pairs of ending stations
   -c, --circuit         Calculate euler circuit
   --ignore-dists        Ignore distances (calculate only stations)
@@ -1245,7 +1247,7 @@ options:
   --exclude-virtual [{none,all,base,compare}]
                         Exclude virtual transfers
   --exclude-single      Exclude single-direction lines
-  --exclude-edge        Exclude edge case in transfer
+  --exclude-edge        Require an extra minute before transfer boarding
   --include-express [{none,all,base,compare}]
                         Include non-essential use of express lines
   -p, --pair-source {all,line}
@@ -1665,7 +1667,7 @@ options:
                         Exclude lines
   --min MIN             Minimum waiting time
   --max MAX             Maximum waiting time
-  --exclude-edge        Exclude edge case in transfer
+  --exclude-edge        Require an extra minute before transfer boarding
   --exclude-virtual     Exclude virtual transfers
   -d, --data-source {pair,station,station_entry,station_exit}
                         Transfer time data source
@@ -2577,7 +2579,7 @@ options:
   -x EXCLUDE_LINES, --exclude-lines EXCLUDE_LINES
                         Exclude lines
   --exclude-virtual     Exclude virtual transfers
-  --exclude-edge        Exclude edge case in transfer
+  --exclude-edge        Require an extra minute before transfer boarding
   --include-express     Include non-essential use of express lines
 ```
 
@@ -2648,7 +2650,7 @@ options:
   -x EXCLUDE_LINES, --exclude-lines EXCLUDE_LINES
                         Exclude lines
   --exclude-virtual     Exclude virtual transfers
-  --exclude-edge        Exclude edge case in transfer
+  --exclude-edge        Require an extra minute before transfer boarding
   --include-express     Include non-essential use of express lines
   --strategy {avg,min,max}
                         Strategy for combining station data
@@ -2723,7 +2725,7 @@ options:
   -x EXCLUDE_LINES, --exclude-lines EXCLUDE_LINES
                         Exclude lines
   --exclude-virtual     Exclude virtual transfers
-  --exclude-edge        Exclude edge case in transfer
+  --exclude-edge        Require an extra minute before transfer boarding
   --include-express     Include non-essential use of express lines
 ```
 
@@ -2827,7 +2829,7 @@ options:
   -x, --exclude-lines EXCLUDE_LINES
                         Exclude lines
   --exclude-virtual     Exclude virtual transfers
-  --exclude-edge        Exclude edge case in transfer
+  --exclude-edge        Require an extra minute before transfer boarding
   --include-express     Include non-essential use of express lines
   --exclude-single      Exclude single-direction lines
   --strategy {kth,avg,longest}
@@ -2911,7 +2913,7 @@ options:
   -x, --exclude-lines EXCLUDE_LINES
                         Exclude lines
   --exclude-virtual     Exclude virtual transfers
-  --exclude-edge        Exclude edge case in transfer
+  --exclude-edge        Require an extra minute before transfer boarding
   --include-express     Include non-essential use of express lines
   -s, --limit-start LIMIT_START
                         Limit start time of the search
@@ -3316,7 +3318,7 @@ options:
   -x, --exclude-lines EXCLUDE_LINES
                         Exclude lines
   --exclude-virtual     Exclude virtual transfers
-  --exclude-edge        Exclude edge case in transfer
+  --exclude-edge        Require an extra minute before transfer boarding
   --include-express     Include non-essential use of express lines
   --exclude-single      Exclude single-direction lines
   -n, --limit-num LIMIT_NUM
@@ -3469,7 +3471,7 @@ options:
   -x, --exclude-lines EXCLUDE_LINES
                         Exclude lines
   --exclude-virtual     Exclude virtual transfers
-  --exclude-edge        Exclude edge case in transfer
+  --exclude-edge        Require an extra minute before transfer boarding
   --include-express     Include non-essential use of express lines
   --exclude-single      Exclude single-direction lines
 ```

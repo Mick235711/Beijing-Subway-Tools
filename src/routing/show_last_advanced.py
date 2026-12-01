@@ -5,17 +5,30 @@
 
 # Libraries
 import argparse
+from dataclasses import dataclass
 from datetime import date
 from math import ceil
 
 from src.bfs.bfs import BFSOptions
 from src.city.ask_for_city import ask_for_city, ask_for_station, ask_for_date, ask_for_through_train
 from src.city.line import Line, station_full_name
+from src.city.through_spec import ThroughSpec
 from src.city.transfer import Transfer
-from src.common.common import get_time_str, chin_len, add_min, diff_time_tuple, suffix_s, to_pinyin
+from src.common.common import get_time_str, chin_len, diff_time_tuple, suffix_s, to_pinyin, TimeSpec
 from src.routing.show_trains import ask_for_train
-from src.routing.through_train import ThroughTrain
+from src.routing.through_train import ThroughTrain, is_through_connection
 from src.routing.train import parse_trains, Train
+
+
+@dataclass(frozen=True)
+class TransferAnalysisOptions:
+    """ Filters and transfer rules used throughout one analysis. """
+
+    exclude_edge: bool = False
+    full_mode: str | None = None
+    this_full_only: bool = False
+    show_all: bool = False
+    through_specs: list[ThroughSpec] | None = None
 
 
 def get_train_list(station: str, line: Line, direction: str, cur_date: date, *,
@@ -40,28 +53,34 @@ def analyze_transfer(
     train_list: list[Train],
     station: str | None, line: Line, direction: str, cur_date: date,
     base_station: str, new_station: str, new_line: Line, transfer: Transfer,
-    *, exclude_edge: bool = False, full_mode: str | None = None, this_full_only: bool = False, show_all: bool = False
+    *, options: TransferAnalysisOptions = TransferAnalysisOptions()
 ) -> tuple[tuple[tuple[str, Train | None], ...], tuple[tuple[str, Train | None], ...]]:
     """ Analyze a single transfer """
+    def feasible(incoming: Train, outgoing: Train, arrival: TimeSpec) -> bool:
+        """ Check whether a transfer is feasible """
+        if base_station == new_station and is_through_connection(
+            incoming, outgoing, base_station, options.through_specs or []
+        ):
+            return diff_time_tuple(outgoing.departure_time[new_station], arrival) >= 0
+        transfer_time, _ = transfer.get_transfer_time(
+            line, direction, new_line, outgoing.direction, cur_date, *arrival
+        )
+        return diff_time_tuple(outgoing.departure_time[new_station], arrival) >= BFSOptions.process_edge(
+            transfer_time[0], exclude_edge=options.exclude_edge
+        )
+
     temp: list[tuple[str, Train | None]] = []
     for new_direction in new_line.directions.keys():
-        new_trains = get_train_list(new_station, new_line, new_direction, cur_date, full_mode=full_mode)
+        new_trains = get_train_list(new_station, new_line, new_direction, cur_date, full_mode=options.full_mode)
         if len(new_trains) == 0 or (
-            not new_line.loop and not show_all and new_station == new_line.direction_stations(new_direction)[-1]
+            not new_line.loop and not options.show_all and new_station == new_line.direction_stations(new_direction)[-1]
         ):
             temp.append((new_direction, None))
         elif station is None:
             assert len(train_list) == 1, train_list
             train = train_list[0]
             base_time, base_day = train.arrival_time[base_station]
-            transfer_time, _ = transfer.get_transfer_time(
-                line, direction, new_line, new_direction, cur_date, base_time, base_day
-            )
-            minutes = BFSOptions.process_edge(transfer_time[0], exclude_edge=exclude_edge)
-            pre_time, pre_day = add_min(base_time, minutes, base_day)
-            candidates = [t for t in new_trains if diff_time_tuple(
-                t.departure_time[new_station], (pre_time, pre_day)
-            ) >= 0]
+            candidates = [t for t in new_trains if feasible(train, t, (base_time, base_day))]
             temp.append((new_direction, None if len(candidates) == 0 else candidates[0]))
         else:
             temp.append((new_direction, new_trains[-1]))
@@ -72,12 +91,7 @@ def analyze_transfer(
         new_direction, new_train = temp[i]
         if new_train is None:
             continue
-        new_time, new_day = new_train.departure_time[new_station]
-        transfer_time, _ = transfer.get_transfer_time(
-            line, direction, new_line, new_direction, cur_date, new_time, new_day
-        )
-        minutes = BFSOptions.process_edge(transfer_time[0], exclude_edge=exclude_edge)
-        pre_time, pre_day = add_min(new_time, -minutes, new_day)
+        pre_train: Train | None
         if station is None:
             assert len(train_list) == 1, train_list
             pre_train = train_list[0]
@@ -85,11 +99,12 @@ def analyze_transfer(
             pre_train = max([
                 train for train in train_list if base_station in train.arrival_time_virtual(
                     station
-                ) and diff_time_tuple(
-                    train.arrival_time_virtual(station)[base_station], (pre_time, pre_day)
-                ) <= 0 and (not this_full_only or train.is_full())
-            ], key=lambda t: get_time_str(*t.arrival_time_virtual(station)[base_station]))
+                ) and feasible(train, new_train, train.arrival_time_virtual(station)[base_station]) and
+                (not options.this_full_only or train.is_full())
+            ], key=lambda t: get_time_str(*t.arrival_time_virtual(station)[base_station]), default=None)
         temp[i] = (new_direction, pre_train)
+    result1 = tuple((direction, train if temp[i][1] is not None else None)
+                    for i, (direction, train) in enumerate(result1))
     return result1, tuple(temp)
 
 
@@ -118,9 +133,14 @@ def output_line_advanced(
     transfer_dict: dict[str, Transfer], virtual_dict: dict[tuple[str, str], Transfer],
     data: tuple[str, Line, str] | Train | ThroughTrain, cur_date: date, *,
     short_mode: bool = True, exclude_edge: bool = False, exclude_virtual: bool = False,
-    full_mode: str | None = None, this_full_only: bool = False, show_all: bool = False
+    full_mode: str | None = None, this_full_only: bool = False, show_all: bool = False,
+    through_specs: list[ThroughSpec] | None = None
 ) -> None:
     """ Output first/last train for a line in advanced mode """
+    options = TransferAnalysisOptions(
+        exclude_edge=exclude_edge, full_mode=full_mode, this_full_only=this_full_only,
+        show_all=show_all, through_specs=through_specs
+    )
     if isinstance(data, tuple):
         station, line, direction = data
         station_opt: str | None = station
@@ -166,8 +186,7 @@ def output_line_advanced(
             cross, last = analyze_transfer(
                 this_train_list, station_opt, this_line, this_direction, cur_date,
                 new_station, new_station, new_line, transfer_dict[new_station],
-                exclude_edge=exclude_edge,
-                full_mode=full_mode, this_full_only=this_full_only, show_all=show_all
+                options=options
             )
             crossing_dict[(new_station, new_station)][new_line.name] = cross
             last_dict[(new_station, new_station)][new_line.name] = last
@@ -192,8 +211,7 @@ def output_line_advanced(
                 cross, last = analyze_transfer(
                     this_train_list, station_opt, this_line, this_direction, cur_date,
                     new_station, virtual_station, new_line, transfer,
-                    exclude_edge=exclude_edge,
-                    full_mode=full_mode, this_full_only=this_full_only, show_all=show_all
+                    options=options
                 )
                 crossing_dict[(new_station, virtual_station)][new_line.name] = cross
                 last_dict[(new_station, virtual_station)][new_line.name] = last
@@ -423,7 +441,7 @@ def main() -> None:
                         help="Selection Mode")
     parser.add_argument("--output-format", choices=["long", "short"],
                         default="short", help="Display Format")
-    parser.add_argument("--exclude-edge", action="store_true", help="Exclude edge case in transfer")
+    parser.add_argument("--exclude-edge", action="store_true", help="Require an extra minute before transfer boarding")
     parser.add_argument("--exclude-virtual", action="store_true", help="Exclude virtual transfers")
     parser.add_argument("--full-mode", choices=["direction", "true_full"],
                         help="Only include train that runs the full journey")
@@ -445,7 +463,8 @@ def main() -> None:
                     (station, line, direction), cur_date,
                     short_mode=args.output_format.endswith("short"),
                     exclude_edge=args.exclude_edge, exclude_virtual=args.exclude_virtual,
-                    full_mode=args.full_mode, this_full_only=args.this_full_only, show_all=args.show_all
+                    full_mode=args.full_mode, this_full_only=args.this_full_only, show_all=args.show_all,
+                    through_specs=city.through_specs
                 )
     else:
         if args.this_full_only:
@@ -458,7 +477,7 @@ def main() -> None:
             train, cur_date_temp,
             short_mode=args.output_format.endswith("short"),
             exclude_edge=args.exclude_edge, exclude_virtual=args.exclude_virtual,
-            full_mode=args.full_mode, show_all=args.show_all
+            full_mode=args.full_mode, show_all=args.show_all, through_specs=city.through_specs
         )
 
 

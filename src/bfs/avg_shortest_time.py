@@ -68,7 +68,8 @@ def reconstruct_paths(paths: list[PathInfo]) -> list[PathInfo]:
                 (cur_time, cur_day),
                 (result.arrival_time, result.arrival_day),
                 result.prev_station, result.prev_train,
-                force_next_day=result.force_next_day, allow_transfer_shortcuts=result.allow_transfer_shortcuts
+                force_next_day=result.force_next_day, allow_transfer_shortcuts=result.allow_transfer_shortcuts,
+                search_options=result.search_options, transfer_dict=result.transfer_dict, search_network=result.search_network
             )
             new_paths.append((duration + last_minute - minute, path, new_result))
     return sorted(new_paths, key=lambda x: x[2].initial_time_str())
@@ -361,7 +362,7 @@ def shortest_path_args(
     group.add_argument("-x", "--exclude-lines", help="Exclude lines")
     parser.add_argument("--exclude-virtual", action="store_true", help="Exclude virtual transfers")
     if have_edge:
-        parser.add_argument("--exclude-edge", action="store_true", help="Exclude edge case in transfer")
+        parser.add_argument("--exclude-edge", action="store_true", help="Require an extra minute before transfer boarding")
     if have_express:
         parser.add_argument("--include-express", action="store_true",
                             help="Include non-essential use of express lines")

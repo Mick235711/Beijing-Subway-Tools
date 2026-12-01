@@ -420,7 +420,7 @@ def find_longest(args: argparse.Namespace, *, existing_city: City | None = None)
     else:
         result, bfs_path = to_trains(
             lines, train_dict, city.transfers, virtual_transfers, route, end_station,
-            start_date, start_time, start_day, exclude_edge=args.exclude_edge
+            start_date, start_time, start_day, exclude_edge=args.exclude_edge, through_dict=through_dict
         )
         print(f"{prefix} Route Possible:")
         result.pretty_print_path(bfs_path, lines, city.transfers, through_dict=through_dict, fare_rules=city.fare_rules)

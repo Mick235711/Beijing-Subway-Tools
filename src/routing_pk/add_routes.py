@@ -21,7 +21,7 @@ from src.dist_graph.adaptor import get_dist_graph, simplify_path
 from src.dist_graph.longest_path import find_longest
 from src.dist_graph.shortest_path import k_shortest_static_path, shortest_path
 from src.routing.through_train import parse_through_train
-from src.routing.train import parse_all_trains
+from src.routing.train import Train, parse_all_trains
 from src.routing_pk.common import Route, route_str, print_routes, select_routes
 from src.routing_pk.shorthand import parse_shorthand, validate_shorthand
 
@@ -125,8 +125,16 @@ def get_multi_path(city: City, args: argparse.Namespace) -> Route:
     initial_options = BFSOptions(start, start_date, current_tuple, exclude_edge=args.exclude_edge)
     required_stops: set[str] = set()
     for i, (start, end) in enumerate(todo):
+        previous_leg = None if not current_path else current_path[-1][1]
+        initial_direction = None if previous_leg is None else (
+            (previous_leg.line, previous_leg.direction) if isinstance(previous_leg, Train)
+            else (lines[previous_leg[2][2]], previous_leg[2][3])
+        )
         bfs_result = bfs(lines, train_dict, through_dict, city.transfers, virtual_transfers, options=BFSOptions(
-            start, start_date, current_tuple, exclude_edge=args.exclude_edge, include_express=args.include_express
+            start, start_date, current_tuple, initial_line_direction=initial_direction,
+            initial_train=previous_leg if isinstance(previous_leg, Train) else None,
+            initial_virtual_transfer=previous_leg is not None and not isinstance(previous_leg, Train),
+            exclude_edge=args.exclude_edge, include_express=args.include_express
         ))
         end_result = get_result(bfs_result, end, city.transfers, through_dict)
         if end_result is None:

@@ -20,7 +20,6 @@ from src.routing.through_train import ThroughTrain, parse_through_train
 from src.routing.train import Train, parse_trains, parse_all_trains
 from src.timetable.timetable import Timetable
 
-
 # For now, assume that any input after 3:30AM is this day
 SERVICE_DAY_BOUNDARY = time(3, 30)
 

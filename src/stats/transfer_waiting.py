@@ -13,6 +13,7 @@ from src.city.date_group import DateGroup
 from src.city.line import Line, station_full_name
 from src.city.transfer import Transfer, TransferSpec, transfer_repr
 from src.common.common import diff_time_tuple, average, stddev, suffix_s, percentage_str
+from src.routing.through_train import is_through_connection
 from src.routing.train import Train
 from src.stats.common import display_first, parse_args
 
@@ -98,10 +99,18 @@ def avg_waiting_time(
                 minutes = BFSOptions.process_edge(transfer_time[0], exclude_edge=exclude_edge)
                 while cur_index < len(train_list2) and diff_time_tuple(
                     train_list2[cur_index][1].departure_time[station2], train.arrival_time[station1]
-                ) < minutes + (1 if exclude_edge else 0):
+                ) < 0:
                     cur_index += 1
-                if cur_index == len(train_list2):
-                    break
+                selected = cur_index
+                while selected < len(train_list2):
+                    candidate = train_list2[selected][1]
+                    if diff_time_tuple(candidate.departure_time[station2], train.arrival_time[station1]) >= minutes or (
+                        station1 == station2 and is_through_connection(train, candidate, station1, city.through_specs)
+                    ):
+                        break
+                    selected += 1
+                if selected == len(train_list2):
+                    continue
                 result_keys: list[tuple[str, str, TransferSpec] | str] = []
                 if data_source == "pair":
                     result_keys.append((station1, station2, (from_l, from_d, to_l, to_d)))
@@ -111,9 +120,13 @@ def avg_waiting_time(
                         result_keys.append(station1)
                     if data_source != "station_exit" and (station1 != station2 or data_source == "station_entry"):
                         result_keys.append(station2)
-                cur_diff = diff_time_tuple(
-                    train_list2[cur_index][1].departure_time[station2], train.arrival_time[station1]
-                ) - transfer_time[0]
+                cur_diff = float(diff_time_tuple(
+                    train_list2[selected][1].departure_time[station2], train.arrival_time[station1]
+                ))
+                if station1 != station2 or not is_through_connection(
+                    train, train_list2[selected][1], station1, city.through_specs
+                ):
+                    cur_diff -= transfer_time[0]
                 for result_key in result_keys:
                     if result_key not in results:
                         results[result_key] = []
@@ -144,7 +157,7 @@ def main() -> None:
         """ Append more arguments """
         parser.add_argument("--min", type=int, help="Minimum waiting time")
         parser.add_argument("--max", type=int, help="Maximum waiting time")
-        parser.add_argument("--exclude-edge", action="store_true", help="Exclude edge case in transfer")
+        parser.add_argument("--exclude-edge", action="store_true", help="Require an extra minute before transfer boarding")
         parser.add_argument("--exclude-virtual", action="store_true", help="Exclude virtual transfers")
         parser.add_argument("-d", "--data-source", choices=[
             "pair", "station", "station_entry", "station_exit"

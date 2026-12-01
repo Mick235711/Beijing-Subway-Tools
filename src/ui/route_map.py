@@ -4,17 +4,17 @@
 """ Frontend - Route Planning - Map Route Selection """
 
 # Libraries
+import json
 from collections.abc import Callable
 from dataclasses import dataclass
 from html import escape
-import json
 from pathlib import Path as FilePath
 from typing import Any
 
+from PIL import Image
 from nicegui import ui
 from nicegui.elements.interactive_image import InteractiveImage
 from nicegui.events import GenericEventArguments
-from PIL import Image
 
 from src.city.city import City
 from src.city.line import Line
@@ -24,7 +24,6 @@ from src.dist_graph.shortest_path import Graph, Path, shortest_path
 from src.graph.map import Circle, Ellipse, Map, Rectangle, Shape, get_all_maps
 from src.routing_pk.common import Route
 from src.ui.common import get_badge_html
-
 
 Image.MAX_IMAGE_PIXELS = 500000000
 

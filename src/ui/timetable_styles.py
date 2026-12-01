@@ -5,6 +5,7 @@
 
 # Libraries
 from typing import cast, Literal
+
 from typing_extensions import override
 
 from src.city.train_route import TrainRoute

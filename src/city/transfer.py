@@ -5,6 +5,7 @@
 
 # Libraries
 from datetime import date, time
+from math import ceil
 from typing import Any
 
 from src.city.date_group import TimeInterval, parse_time_interval, DateGroup
@@ -16,6 +17,11 @@ TransferSpec = tuple[str, str, str, str]
 
 # (minutes, horizontal distance in meters, # of stairs), the last two fields are either both integer or both None
 TransferData = tuple[float, int | None, int | None]
+
+
+def transfer_boarding_minutes(minutes: float, *, exclude_edge: bool) -> int:
+    """ Return whole minutes until boarding, including the optional safety margin. """
+    return ceil(minutes) + int(exclude_edge)
 
 
 def format_transfer_data(data: TransferData) -> str:

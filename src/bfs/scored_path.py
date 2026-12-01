@@ -6,12 +6,12 @@
 # Libraries
 from __future__ import annotations
 
+import heapq
 from bisect import bisect_left
 from collections import defaultdict
 from dataclasses import dataclass
 from datetime import date
 from functools import partial
-import heapq
 from itertools import count
 from math import ceil
 from typing import Callable
@@ -21,8 +21,8 @@ from src.bfs.common import VTSpec
 from src.bfs.same_line import SameLineContext, find_unnecessary_change, transfer_options
 from src.bfs.score import ScoreMode, Weights, score_weights
 from src.city.city import City
-from src.city.transfer import Transfer, TransferData, TransferSpec
 from src.city.through_spec import ThroughSpec
+from src.city.transfer import Transfer, TransferData, TransferSpec
 from src.common.common import from_minutes, to_minutes, TimeSpec
 from src.routing.through_train import ThroughTrain
 from src.routing.train import Train
@@ -204,7 +204,7 @@ class TimetableGraph:
             for key in by_station[event.station]:
                 _, next_line, next_direction = key
                 if arriving_train.line.name == next_line:
-                    next_platform = _first_platform(platforms, platform_times, key, event.minute)
+                    next_platform = _first_platform(platforms, platform_times, key, event.minute + int(exclude_edge))
                     if next_platform is not None:
                         self._edge(
                             arrival_node, next_platform[1],
@@ -242,7 +242,8 @@ class TimetableGraph:
             for transfer_spec in sorted(transfer.transfer_time.keys() | transfer.special_time.keys()):
                 if incoming is not None and transfer_spec[:2] != incoming:
                     continue
-                for walk_start, walk, data, special in self._transfer_options(transfer, transfer_spec, event.minute):
+                for walk_start, duration, data, special in self._transfer_options(transfer, transfer_spec, event.minute):
+                    walk = duration - int(self.exclude_edge)
                     ready = walk_start + walk
                     if ready > self.deadline:
                         continue
@@ -259,7 +260,7 @@ class TimetableGraph:
 
                     key = (target, transfer_spec[2], transfer_spec[3])
                     if key in platforms:
-                        platform = _first_platform(platforms, platform_times, key, ready)
+                        platform = _first_platform(platforms, platform_times, key, ready + int(self.exclude_edge))
                         if platform is not None:
                             self._edge(
                                 walk_node, platform[1], wait=platform[0] - ready,
@@ -316,14 +317,15 @@ class TimetableGraph:
     ) -> None:
         """ Connect an arrival to the first reachable departure for each transfer option. """
         event = self.events[source]
-        for start, walk, data, special in self._transfer_options(transfer, spec, event.minute):
-            result = _first_platform(platforms, platform_times, key, start + walk)
+        for start, duration, data, special in self._transfer_options(transfer, spec, event.minute):
+            walk = duration - int(self.exclude_edge)
+            result = _first_platform(platforms, platform_times, key, start + duration)
             if result is None:
                 continue
             departure, target = result
             self._edge(
                 source, target, wait=departure - event.minute - walk, walk=walk,
-                change=change, transfer=(data, special), ready=start + walk
+                change=change, transfer=(data, special), ready=start + duration
             )
 
 
@@ -438,7 +440,7 @@ def _search(
     """ Search event, visited-station set and, for K, itinerary prefix """
     checks = SameLineContext(
         graph.initial, deadline, graph.city.transfers, graph.city.virtual_transfers,
-        graph._transfer_options, graph.continuations
+        graph._transfer_options, graph.continuations, boarding_margin=int(graph.exclude_edge)
     )
     bounds = _lower_bounds(graph, weights, deadline)
     if bounds[graph.source] == 1 << 62:
