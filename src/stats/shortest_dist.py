@@ -85,11 +85,14 @@ def main() -> None:
         """ Append more arguments """
         parser.add_argument("--exclude-virtual", action="store_true", help="Exclude virtual transfers")
         parser.add_argument("--exclude-single", action="store_true", help="Exclude single-direction lines")
+        parser.add_argument("--exclude-edge", action="store_true", help="Require an extra minute before transfer boarding")
         parser.add_argument("-d", "--data-source", choices=[
             "single_dist", "single_time", "single_speed", "station", "distance", "time", "speed", "fare"
         ], default="single_dist", help="Path criteria")
         parser.add_argument("-r", "--reverse", action="store_true", help="Reverse sorting")
     _, args, city, lines = parse_args(append_arg, include_passing_limit=False, include_train_ctrl=False)
+    if args.exclude_edge and args.data_source not in ["time", "speed", "fare"]:
+        print("Warning: --exclude-edge ignored for this data source.")
 
     graph = get_dist_graph(
         city, include_lines=args.include_lines, exclude_lines=args.exclude_lines,
@@ -138,7 +141,7 @@ def main() -> None:
         ), unit, limit_num=args.limit_num, reverse=args.reverse)
     else:
         if args.data_source in ["time", "speed", "fare"]:
-            if city.fare_rules is None:
+            if args.data_source == "fare" and city.fare_rules is None:
                 print("Data source fare is not available since this city does not have fare rules defined!")
                 sys.exit(1)
             train_dict = parse_all_trains(
@@ -148,7 +151,7 @@ def main() -> None:
             start_time, start_day = ask_for_time()
             bfs_dict = all_bfs_path(
                 city, graph, train_dict, start_date, start_time, start_day,
-                data_source=args.data_source, fare_mode=True
+                data_source=args.data_source, fare_mode=True, exclude_edge=args.exclude_edge
             )
             processed_dict: dict[str, dict[str, list[tuple[int | float, Path, int | None]]]] = {}
             for start, inner_dict in bfs_dict.items():
@@ -161,6 +164,7 @@ def main() -> None:
                             bfs_result.total_distance(bfs_path), bfs_result.total_duration()
                         ), path, None)]
                     else:
+                        assert city.fare_rules is not None
                         fare = city.fare_rules.get_total_fare(lines, bfs_path, end, start_date)
                         processed_dict[start][end] = [(fare, path, None)]
         else:

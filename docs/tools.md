@@ -1949,7 +1949,7 @@ Earliest -> Latest Last Trains:
 
 ### [`shortest_dist.py`](/src/stats/shortest_dist.py): Show the shortest/longest distance between stations
 ```
-usage: shortest_dist.py [-h] [-n LIMIT_NUM] [-i INCLUDE_LINES | -x EXCLUDE_LINES] [--exclude-virtual] [--exclude-single] [-d {single_dist,single_time,single_speed,station,distance,time,speed,fare}] [-r]
+usage: shortest_dist.py [-h] [-n LIMIT_NUM] [-i INCLUDE_LINES | -x EXCLUDE_LINES] [--exclude-virtual] [--exclude-single] [--exclude-edge] [-d {single_dist,single_time,single_speed,station,distance,time,speed,fare}] [-r]
 
 options:
   -h, --help            show this help message and exit
@@ -1961,12 +1961,13 @@ options:
                         Exclude lines
   --exclude-virtual     Exclude virtual transfers
   --exclude-single      Exclude single-direction lines
+  --exclude-edge        Require an extra minute before transfer boarding
   -d, --data-source {single_dist,single_time,single_speed,station,distance,time,speed,fare}
                         Path criteria
   -r, --reverse         Reverse sorting
 ```
 
-Show the shortest/longest N station distance figures. Do not consider trains, so no parameter like `-a` and `-f`.
+Show the shortest/longest N station distance figures. Train filters like `-a` and `-f` are not available.
 
 Specifying `--data-source` can affect how the station distances are computed:
 - `station` shows the distance between all stations, measured by stations traveled
