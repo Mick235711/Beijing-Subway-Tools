@@ -11,7 +11,7 @@ from datetime import timedelta
 from typing import TYPE_CHECKING, Literal
 
 from src.city.through_spec import ThroughSpec
-from src.city.transfer import Transfer, get_station_transfer_time
+from src.city.transfer import Transfer, get_station_transfer_time, terminal_transfer_data
 from src.common.common import TimeSpec, diff_time_tuple, to_minutes
 from src.routing.through_train import ThroughTrain
 from src.routing.train import Train
@@ -36,7 +36,7 @@ class Weights:
         """ Return the additional cost of a virtual walk in tenths of a minute """
         return self.change // 2
 
-    def score(self, ride: int, waiting: int, walking: int, changes: int, virtual: int = 0) -> int:
+    def score(self, ride: float, waiting: float, walking: float, changes: int, virtual: int = 0) -> float:
         """ Return the weighted cost of these components in tenths of a minute """
         return (
             (ride + waiting + walking) * 10 + walking * self.walk +
@@ -63,13 +63,13 @@ def score_weights(mode: ScoreMode, fastest_duration: int) -> Weights:
 class ScoreBreakdown:
     """ Journey components used by both weighted routing modes, in minutes """
 
-    ride: int
-    waiting: int
-    walking: int
+    ride: float
+    waiting: float
+    walking: float
     changes: int
     virtual: int
 
-    def tenths(self, weights: Weights) -> int:
+    def tenths(self, weights: Weights) -> float:
         """ Compute the weighted score in tenths of a minute """
         return weights.score(self.ride, self.waiting, self.walking, self.changes, self.virtual)
 
@@ -99,7 +99,7 @@ class _TrainLeg:
     departure: int
     day_shift: int
     continuation: bool
-    transfer_walk: int
+    transfer_walk: float
     arrival_spec: TimeSpec
     duration: int
 
@@ -125,8 +125,8 @@ class ScoreCalculator:
         fastest = info[2].fastest_duration
         return score_weights(mode, info[0] if fastest is None else fastest)
 
-    def tenths(self, info: PathInfo, mode: ScoreMode) -> int:
-        """ Score a concrete journey in integer tenths of a minute """
+    def tenths(self, info: PathInfo, mode: ScoreMode) -> float:
+        """ Score a concrete journey in tenths of a minute """
         return self.breakdown(info).tenths(self.weights(info, mode))
 
     def score(self, info: PathInfo, mode: ScoreMode) -> float:
@@ -138,8 +138,6 @@ class ScoreCalculator:
         previous_spec: TimeSpec | None, previous_day_shift: int, via_virtual: bool, cursor: int
     ) -> _TrainLeg:
         """ Resolve one train's times, continuity, and station transfer walk. """
-        from src.bfs.bfs import BFSOptions
-
         station, train = path[index]
         assert isinstance(train, Train)
         departure = to_minutes(*train.departure_time[station])
@@ -148,7 +146,7 @@ class ScoreCalculator:
             day_shift += 24 * 60
         departure += day_shift
         continuation = False
-        transfer_walk = 0
+        transfer_walk = 0.0
         if previous is not None and not via_virtual:
             query_date = result.start_date + timedelta(days=previous_day_shift // (24 * 60))
             continuation = (previous == train or previous.loop_next == train or any(
@@ -161,7 +159,7 @@ class ScoreCalculator:
                     self.transfers, station, previous.line, previous.direction, train.line, train.direction,
                     query_date, *previous_spec, allow_transfer_shortcuts=result.allow_transfer_shortcuts
                 )
-                transfer_walk = BFSOptions.process_edge(transfer[0][0], exclude_edge=False)
+                transfer_walk = transfer[0][0]
         end = result.station if index + 1 == len(path) else path[index + 1][0]
         arrival_spec = train.departure_time[station] if station == end else train.arrival_time_after(station, end)
         duration = diff_time_tuple(arrival_spec, train.departure_time[station])
@@ -182,6 +180,7 @@ class ScoreCalculator:
         previous_day_shift = 0
         cursor = to_minutes(result.initial_time, result.initial_day)
         via_virtual = False
+        virtual_slack = 0.0
         for index, (_, train) in enumerate(path):
             if not isinstance(train, Train):
                 walk = BFSOptions.process_edge(train[3][0], exclude_edge=False)
@@ -200,12 +199,14 @@ class ScoreCalculator:
                 else:
                     cursor += walk
                 via_virtual = True
+                virtual_slack = walk - train[3][0]
                 continue
             leg = self._train_leg(result, path, index, previous, previous_spec, previous_day_shift, via_virtual, cursor)
             if previous is not None and not leg.continuation:
-                minimum = min(minimum, leg.departure - cursor - leg.transfer_walk)
+                minimum = min(minimum, leg.departure - cursor - leg.transfer_walk + virtual_slack)
             previous_spec, previous_day_shift = leg.arrival_spec, leg.day_shift
             cursor, previous, via_virtual = leg.departure + leg.duration, train, False
+            virtual_slack = 0.0
         return minimum
 
     def breakdown(self, info: PathInfo, *, cache: bool = True) -> ScoreBreakdown:
@@ -222,7 +223,8 @@ class ScoreCalculator:
             waiting, walking, changes = result.scored_waiting, result.scored_walking, result.actual_changes
             ride = result.total_duration() - waiting - walking
         else:
-            ride = walking = changes = 0
+            ride = changes = 0
+            walking = 0.0
             previous: Train | None = None
             previous_arrival = 0
             previous_spec = None
@@ -232,7 +234,7 @@ class ScoreCalculator:
             for index, (_, train) in enumerate(path):
                 if not isinstance(train, Train):
                     duration = BFSOptions.process_edge(train[3][0], exclude_edge=False)
-                    walking += duration
+                    walking += terminal_transfer_data(train[3])[0] if index == len(path) - 1 else train[3][0]
                     cursor += duration
                     via_virtual = True
                     continue

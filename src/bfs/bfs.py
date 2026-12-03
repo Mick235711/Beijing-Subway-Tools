@@ -20,7 +20,7 @@ from src.city.line import Line, station_full_name
 from src.city.through_spec import ThroughSpec
 from src.city.train_route import TrainRoute
 from src.city.transfer import Transfer, TransferData, format_transfer_data, get_station_transfer_time, \
-    transfer_boarding_minutes
+    transfer_boarding_minutes, terminal_transfer_data
 from src.common.common import diff_time, format_duration, get_time_str, add_min, suffix_s, distance_str, \
     get_time_repr, from_minutes, to_minutes, TimeSpec
 from src.fare.fare import Fare
@@ -41,8 +41,8 @@ class ScoreDetails:
     transfer_overrides: dict[int, tuple[TransferData, bool]]
     generalized_score: float
     actual_changes: int
-    waiting: int
-    walking: int
+    waiting: float
+    walking: float
     fastest_duration: int | None = None
     minimum_margin: float = float('inf')
 
@@ -87,7 +87,7 @@ class BFSResult:
         self.scored_walking = None if score_details is None else score_details.walking
         self.fastest_duration = None if score_details is None else score_details.fastest_duration
         self.minimum_margin = None if score_details is None else score_details.minimum_margin
-        self.pending_walking = 0
+        self.pending_walking = 0.0
         self.previous_key_override: tuple[str, str, str] | None = None
         self.through_only = False
 
@@ -190,6 +190,8 @@ class BFSResult:
                     walk_start, duration, data, special = min(choices, key=lambda choice: choice[0] + choice[1])
                     boarding_follows = index + 1 < len(path) and isinstance(path[index + 1][1], Train)
                     ready = walk_start + duration - int(self.search_options.exclude_edge and not boarding_follows)
+                    if index == len(path) - 1:
+                        data = terminal_transfer_data(data)
                     path[index] = (station, (walk[0], walk[1], walk[2], data, special))
                     index += 1
                 else:
@@ -302,10 +304,11 @@ class BFSResult:
         for i, (station, train) in enumerate(path):
             if not isinstance(train, Train):
                 # Print virtual transfer information only
+                transfer_data = terminal_transfer_data(train[3]) if i == len(path) - 1 else train[3]
                 if last_virtual is None:
                     first_virtual_station = train[0]
                     virtual_minutes = 0.0
-                virtual_minutes += train[3][0]
+                virtual_minutes += transfer_data[0]
                 start_station = lines[train[2][0]].station_full_name(train[0])
                 start_line = lines[train[2][0]].full_name()
                 end_station = lines[train[2][2]].station_full_name(train[1])
@@ -313,7 +316,7 @@ class BFSResult:
                 if (train[1], train[2][2], train[2][3]) in splits and len(line_list) > 0:
                     split_indexes.append(len(line_list))
                 line_list.append(f"Virtual transfer: {start_station}[{start_line}] -> {end_station}[{end_line}], " +
-                                 format_transfer_data(train[3]) + (" (special time)" if train[4] else ""))
+                                 format_transfer_data(transfer_data) + (" (special time)" if train[4] else ""))
                 last_virtual = train
                 continue
 
@@ -555,7 +558,7 @@ def total_transfer_duration(
     for i, (station, train) in enumerate(path):
         if not isinstance(train, Train):
             have_dist = have_dist and (train[3][1] is not None and train[3][2] is not None)
-            sum_duration += train[3][0]
+            sum_duration += terminal_transfer_data(train[3])[0] if i == len(path) - 1 else train[3][0]
             sum_distance += train[3][1] or 0
             sum_stairs += train[3][2] or 0
             continue
@@ -606,7 +609,7 @@ def path_distance(path: Path, end_station: str) -> int:
 def path_index(
     result: BFSResult, path: Path, transfer_dict: dict[str, Transfer],
     through_dict: dict[ThroughSpec, list[ThroughTrain]] | None = None
-) -> tuple[int, int, int, float, int, int]:
+) -> tuple[int, int, float, float, int, int]:
     """ Index to compare paths """
     network = result.search_network
     selected_through = through_dict if through_dict is not None else (network.through if network is not None else {})
@@ -992,7 +995,7 @@ def bfs(
                 search_options=options, transfer_dict=transfer_dict, search_network=network
             )
             if new_station == station:
-                new_result.pending_walking = options.process_edge(transfer_time[0], exclude_edge=False)
+                new_result.pending_walking = transfer_time[0]
                 if key in results:
                     new_result.previous_key_override = results[key].previous_key_override
             new_key = (new_station, new_line.name, new_direction)

@@ -24,6 +24,11 @@ def transfer_boarding_minutes(minutes: float, *, exclude_edge: bool) -> int:
     return ceil(minutes) + int(exclude_edge)
 
 
+def terminal_transfer_data(data: TransferData) -> TransferData:
+    """ Round a journey-ending virtual walk to its whole-minute arrival. """
+    return float(ceil(data[0])), data[1], data[2]
+
+
 def format_transfer_data(data: TransferData) -> str:
     """ Format transfer data """
     return suffix_s("minute", data[0]) + (

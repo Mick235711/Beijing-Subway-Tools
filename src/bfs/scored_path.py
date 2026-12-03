@@ -22,7 +22,7 @@ from src.bfs.same_line import SameLineContext, find_unnecessary_change, transfer
 from src.bfs.score import ScoreMode, Weights, score_weights
 from src.city.city import City
 from src.city.through_spec import ThroughSpec
-from src.city.transfer import Transfer, TransferData, TransferSpec
+from src.city.transfer import Transfer, TransferData, TransferSpec, terminal_transfer_data
 from src.common.common import from_minutes, to_minutes, TimeSpec
 from src.routing.through_train import ThroughTrain
 from src.routing.train import Train
@@ -62,18 +62,19 @@ class Edge:
 
     target: int
     ride: int = 0
-    wait: int = 0
-    walk: int = 0
+    wait: float = 0.0
+    walk: float = 0.0
     change: int = 0
     action: str = ""
     virtual: VTSpec | None = None
     via: tuple[str, ...] = ()
     transfer: tuple[TransferData, bool] | None = None
     ready: int | None = None
+    margin_ready: float | None = None
     stations: int = 0
     distance: int = 0
 
-    def score(self, weights: Weights) -> int:
+    def score(self, weights: Weights) -> float:
         """ Return this transition's weighted cost in tenths of a minute """
         return weights.score(self.ride, self.wait, self.walk, self.change, int(self.action == "virtual"))
 
@@ -243,15 +244,18 @@ class TimetableGraph:
                 if incoming is not None and transfer_spec[:2] != incoming:
                     continue
                 for walk_start, duration, data, special in self._transfer_options(transfer, transfer_spec, event.minute):
-                    walk = duration - int(self.exclude_edge)
-                    ready = walk_start + walk
+                    rounded_walk = duration - int(self.exclude_edge)
+                    if target == self.end:
+                        data = terminal_transfer_data(data)
+                    walk = data[0]
+                    ready = walk_start + rounded_walk
                     if ready > self.deadline:
                         continue
                     walk_node = self._node(target, ready, "walk")
 
                     vt: VTSpec = (event.station, target, transfer_spec, data, special)
                     self._edge(
-                        source, walk_node, wait=walk_start - event.minute, walk=walk,
+                        source, walk_node, wait=ready - event.minute - walk, walk=walk,
                         action="virtual", virtual=vt
                     )
                     if target == self.end:
@@ -264,7 +268,7 @@ class TimetableGraph:
                         if platform is not None:
                             self._edge(
                                 walk_node, platform[1], wait=platform[0] - ready,
-                                change=1 if had_train else 0, ready=ready
+                                change=1 if had_train else 0, ready=ready, margin_ready=walk_start + walk
                             )
                     self._add_virtual_walks(
                         walk_node, transfer_spec[2:], had_train, visited | {target},
@@ -318,14 +322,14 @@ class TimetableGraph:
         """ Connect an arrival to the first reachable departure for each transfer option. """
         event = self.events[source]
         for start, duration, data, special in self._transfer_options(transfer, spec, event.minute):
-            walk = duration - int(self.exclude_edge)
+            walk = data[0]
             result = _first_platform(platforms, platform_times, key, start + duration)
             if result is None:
                 continue
             departure, target = result
             self._edge(
                 source, target, wait=departure - event.minute - walk, walk=walk,
-                change=change, transfer=(data, special), ready=start + duration
+                change=change, transfer=(data, special), ready=start + duration, margin_ready=start + walk
             )
 
 
@@ -335,7 +339,7 @@ class Label:
 
     node: int
     visited: int
-    cost: int
+    cost: float
     restricted: bool
     signature: tuple[tuple[str, ...], ...]
     previous: int | None
@@ -343,12 +347,12 @@ class Label:
     changes: int
     last_vehicle: int
     platform_ready: int
-    margin_ready: int
+    margin_ready: float
     segment: tuple[SegmentEntry, ...]
     change_history: tuple[ChangeToken, ...]
     walk_context: WalkContext
     # duration, 2x weighted transfers, walking, negative minimum margin, stations, distance.
-    rank: tuple[int, int, int, float, int, int]
+    rank: tuple[float, int, float, float, int, int]
     active: bool = True
 
 
@@ -366,7 +370,7 @@ def _signature_step(graph: TimetableGraph, edge: Edge) -> tuple[str, ...] | None
 
 def _path(
     graph: TimetableGraph, labels: list[Label], index: int
-) -> tuple[Path, int, dict[int, tuple[TransferData, bool]], int, int]:
+) -> tuple[Path, int, dict[int, tuple[TransferData, bool]], float, float]:
     """ Reconstruct the public Path representation and the true arrival minute """
     actions: list[tuple[int, Edge]] = []
     while labels[index].previous is not None:
@@ -380,7 +384,7 @@ def _path(
     path: Path = []
     overrides: dict[int, tuple[TransferData, bool]] = {}
     pending: tuple[TransferData, bool] | None = None
-    waiting, walking = 0, 0
+    waiting, walking = 0.0, 0.0
     arrival = graph.initial
     for source, edge in actions:
         waiting += edge.wait
@@ -406,9 +410,9 @@ def _path(
     return path, arrival, overrides, waiting, walking
 
 
-def _lower_bounds(graph: TimetableGraph, weights: Weights, deadline: int) -> list[int]:
+def _lower_bounds(graph: TimetableGraph, weights: Weights, deadline: int) -> list[float]:
     """ Exact event-graph distances without station-revisit or express restrictions. """
-    reverse: list[list[tuple[int, int]]] = [[] for _ in graph.events]
+    reverse: list[list[tuple[int, float]]] = [[] for _ in graph.events]
     for source, edges in enumerate(graph.edges):
         if graph.events[source].kind != "sink" and graph.events[source].minute > deadline:
             continue
@@ -419,9 +423,9 @@ def _lower_bounds(graph: TimetableGraph, weights: Weights, deadline: int) -> lis
             reverse[edge.target].append((source, edge.score(weights)))
 
     infinity = 1 << 62
-    distance = [infinity] * len(graph.events)
+    distance: list[float] = [infinity] * len(graph.events)
     distance[graph.sink] = 0
-    queue = [(0, graph.sink)]
+    queue: list[tuple[float, int]] = [(0, graph.sink)]
     while queue:
         cost, node = heapq.heappop(queue)
         if cost != distance[node]:
@@ -437,7 +441,7 @@ def _lower_bounds(graph: TimetableGraph, weights: Weights, deadline: int) -> lis
 def _search(
     graph: TimetableGraph, weights: Weights, deadline: int, k: int,
     *, progress_callback: Callable[[int, int], None] | None = None
-) -> list[tuple[int, Path, int, dict[int, tuple[TransferData, bool]], int, int, int, float]]:
+) -> list[tuple[float, Path, int, dict[int, tuple[TransferData, bool]], int, float, float, float]]:
     """ Search event, visited-station set and, for K, itinerary prefix """
     checks = SameLineContext(
         graph.initial, deadline, graph.city.transfers, graph.city.virtual_transfers,
@@ -452,7 +456,7 @@ def _search(
         graph.initial, graph.initial, (), (), (), (0, 0, 0, float('-inf'), 0, 0)
     )
     labels = [initial]
-    queue: list[tuple[int, tuple[int, int, int, float, int, int], int, int, int]] = [
+    queue: list[tuple[float, tuple[float, int, float, float, int, int], float, int, int]] = [
         (bounds[graph.source], initial.rank, 0, next(order), 0)
     ]
 
@@ -462,7 +466,7 @@ def _search(
     fronts: dict[tuple, list[int]] = {
         (graph.source, False, 0, 0, (), (), (), (), float('-inf'), graph.initial): [0]
     }
-    results: list[tuple[int, Path, int, dict[int, tuple[TransferData, bool]], int, int, int, float]] = []
+    results: list[tuple[float, Path, int, dict[int, tuple[TransferData, bool]], int, float, float, float]] = []
     found: set[tuple[tuple[str, ...], ...]] = set()
     while queue and len(results) < k:
         *_, index = heapq.heappop(queue)
@@ -554,8 +558,8 @@ def _search(
             )
             platform_ready = edge.ready if edge.ready is not None else label.platform_ready
             margin_ready = (
-                edge.ready - int(graph.exclude_edge and edge.transfer is not None)
-                if edge.ready is not None else label.margin_ready
+                edge.margin_ready if edge.margin_ready is not None else
+                edge.ready if edge.ready is not None else label.margin_ready
             )
             segment, change_history = label.segment, label.change_history
             walk_context = label.walk_context

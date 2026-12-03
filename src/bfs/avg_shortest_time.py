@@ -7,6 +7,7 @@
 import argparse
 import multiprocessing as mp
 from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor
+from copy import copy
 from datetime import date, time
 from functools import partial
 from typing import Literal
@@ -15,13 +16,14 @@ from tqdm import tqdm
 
 from src.bfs.bfs import bfs_wrap, get_all_trains_single, BFSResult, total_transfer, expand_path, get_result
 from src.bfs.common import AbstractPath, Path, to_abstract
+from src.bfs.score import ScoreCalculator
 from src.city.ask_for_city import ask_for_city, ask_for_station, ask_for_date, ask_for_station_list
 from src.city.city import City
 from src.city.line import Line, station_full_name
 from src.city.through_spec import ThroughSpec
-from src.city.transfer import Transfer, get_station_transfer_time
+from src.city.transfer import Transfer
 from src.common.common import to_minutes, from_minutes, get_time_repr, parse_time_opt, percentage_coverage, \
-    percentage_str, suffix_s, average, distance_str, parse_comma, stddev, to_pinyin, TimeSpec, diff_time_tuple
+    percentage_str, suffix_s, average, distance_str, parse_comma, stddev, to_pinyin, TimeSpec
 from src.fare.fare import Fare
 from src.routing.through_train import ThroughTrain, parse_through_train
 from src.routing.train import Train, parse_all_trains
@@ -316,40 +318,23 @@ def path_shorthand(end_station: str, lines: dict[str, Line], path: AbstractPath,
 
 def get_waiting_time(
     path_info: PathInfo, transfer_dict: dict[str, Transfer],
-    *, exclude_transfer: bool = False, allow_transfer_shortcuts: bool | None = None
+    *, exclude_transfer: bool = False, allow_transfer_shortcuts: bool | None = None,
+    through_dict: dict[ThroughSpec, list[ThroughTrain]] | None = None,
+    calculator: ScoreCalculator | None = None
 ) -> float:
     """ Get total waiting time in a path """
-    use_overrides = allow_transfer_shortcuts is None or allow_transfer_shortcuts == path_info[2].allow_transfer_shortcuts
-    if use_overrides and path_info[2].scored_waiting is not None and path_info[2].scored_walking is not None:
-        return path_info[2].scored_waiting + (0 if exclude_transfer else path_info[2].scored_walking)
-    if allow_transfer_shortcuts is None:
-        allow_transfer_shortcuts = path_info[2].allow_transfer_shortcuts
-    total_waiting = 0.0
-    cur_time = (path_info[2].initial_time, path_info[2].initial_day)
-    for i, (station, train) in enumerate(path_info[1]):
-        next_station = path_info[1][i + 1][0] if i < len(path_info[1]) - 1 else path_info[2].station
-        if isinstance(train, tuple):
-            if exclude_transfer:
-                total_waiting -= train[3][0]
-            continue
-
-        next_time = train.departure_time[station]
-        total_waiting += diff_time_tuple(next_time, cur_time)
-        cur_time = train.arrival_time_after(station, next_station)
-        if exclude_transfer and i < len(path_info[1]) - 1:
-            next_train = path_info[1][i + 1][1]
-            if not isinstance(next_train, tuple):
-                overrides = path_info[2].transfer_overrides if use_overrides else None
-                if overrides is not None and i in overrides:
-                    total_waiting -= overrides[i][0][0]
-                else:
-                    total_waiting -= get_station_transfer_time(
-                        transfer_dict, next_station,
-                        train.line, train.direction, next_train.line, next_train.direction,
-                        path_info[2].start_date, cur_time[0], cur_time[1],
-                        allow_transfer_shortcuts=allow_transfer_shortcuts
-                    )[0][0]
-    return total_waiting
+    result = path_info[2]
+    if allow_transfer_shortcuts is not None and allow_transfer_shortcuts != result.allow_transfer_shortcuts:
+        result = copy(result)
+        result.allow_transfer_shortcuts = allow_transfer_shortcuts
+        result.transfer_overrides = None
+        result.scored_waiting = result.scored_walking = result.actual_changes = None
+        path_info = (path_info[0], path_info[1], result)
+    network = result.search_network
+    through = through_dict if through_dict is not None else (network.through if network is not None else {})
+    calculator = calculator or ScoreCalculator(transfer_dict, through)
+    breakdown = calculator.breakdown(path_info)
+    return breakdown.waiting + (0 if exclude_transfer else breakdown.walking)
 
 
 def shortest_path_args(

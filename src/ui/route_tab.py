@@ -1521,11 +1521,12 @@ def display_data(
                 }
             elif data_select.value in ["Outside Trains", "Total Waiting"]:
                 dataset[index_name(index)] = {time_str: get_waiting_time(
-                    data, city.transfers, exclude_transfer=(data_select.value == "Total Waiting")
+                    data, city.transfers, exclude_transfer=(data_select.value == "Total Waiting"),
+                    through_dict=through_dict, calculator=score_calculator
                 ) for time_str, data in info_dict.items()}
             elif data_select.value == "Moving Time":
                 dataset[index_name(index)] = {time_str: data[0] - get_waiting_time(
-                    data, city.transfers
+                    data, city.transfers, through_dict=through_dict, calculator=score_calculator
                 ) for time_str, data in info_dict.items()}
             else:
                 assert False, data_select.value

@@ -43,8 +43,8 @@ class MapViewport:
     """ Coordinate transform and dimensions for an interactive map """
     width: float
     height: float
-    offset_x: float = 0
-    offset_y: float = 0
+    offset_x: float = 0.0
+    offset_y: float = 0.0
 
     def point(self, x: float, y: float) -> tuple[float, float]:
         """ Transform a point into viewport coordinates """

@@ -105,7 +105,7 @@ class Ellipse(Shape):
 class Rectangle(Shape):
     """ Represents an rectangle """
 
-    def __init__(self, x: float, y: float, w: float, h: float, corner_radius: float = 0) -> None:
+    def __init__(self, x: float, y: float, w: float, h: float, corner_radius: float = 0.0) -> None:
         """ Constructor """
         self.x = x
         self.y = y

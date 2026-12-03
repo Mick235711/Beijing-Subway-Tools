@@ -20,7 +20,7 @@ from src.bfs.score import ScoreCalculator
 from src.city.city import City, parse_station_lines
 from src.city.line import Line
 from src.city.through_spec import ThroughSpec
-from src.city.transfer import Transfer, TransferData, get_station_transfer_time
+from src.city.transfer import Transfer, TransferData, get_station_transfer_time, terminal_transfer_data
 from src.common.common import get_text_color, distance_str, speed_str, percentage_str, to_pinyin, get_time_str, \
     get_time_repr, format_duration, suffix_s, diff_time_tuple, segment_speed, TimeSpec, unequal, zero_div
 from src.routing.show_express_trains import find_overtaken
@@ -696,8 +696,11 @@ def train_drawer(
         num_stations = len([s for s in stations if s not in skip_stations]) - 1
         distance = path_distance(full_train[1], full_train[2].station)
         duration = full_train[2].total_duration()
-        total_outside = get_waiting_time(full_train, city.transfers)
-        total_waiting = get_waiting_time(full_train, city.transfers, exclude_transfer=True)
+        calculator = ScoreCalculator(city.transfers, through_dict)
+        total_outside = get_waiting_time(full_train, city.transfers, through_dict=through_dict, calculator=calculator)
+        total_waiting = get_waiting_time(
+            full_train, city.transfers, exclude_transfer=True, through_dict=through_dict, calculator=calculator
+        )
         speed = segment_speed(distance, duration)
         op_speed = segment_speed(distance, duration - total_outside)
         is_express = any(t.is_express() for _, t in full_train[1] if isinstance(t, Train))
@@ -765,7 +768,7 @@ def train_drawer(
                         ui.label(speed_str(speed)).classes(CARD_TEXT)
                         if is_route:
                             transfer_text = f"Waiting: {format_duration(total_waiting)}"
-                            if num_lines > 0:
+                            if total_outside > total_waiting:
                                 transfer_text = f"Transfer: {format_duration(total_outside - total_waiting)} / {transfer_text}"
                             ui.label(transfer_text)
                 if not isinstance(full_train, tuple):
@@ -775,7 +778,6 @@ def train_drawer(
                 ui.separator()
                 ui.label("Score").classes(CARD_TEXT + " font-bold w-full text-center")
                 with ui.grid(rows=1, columns=2).classes("w-full"):
-                    calculator = ScoreCalculator(city.transfers, through_dict)
                     score = calculator.breakdown(full_train)
                     for label, weights in (
                         ("Recommended", calculator.weights(full_train, "recommended")),
@@ -1077,11 +1079,11 @@ def train_timeline(
         last_train_tuple = train[1][-1][1]
         if not isinstance(last_train_tuple, Train):
             # Add final virtual transfer text
-            regular_transfer_time = virtual_dict[
+            regular_transfer_time = terminal_transfer_data(virtual_dict[
                 (last_train_tuple[0], last_train_tuple[1])
-            ].get_regular_transfer_time(*last_train_tuple[2])
+            ].get_regular_transfer_time(*last_train_tuple[2]))
             transfer_time_dict[(train[2].station, None)] = TimelineTransferData(
-                last_train_tuple[3], regular_transfer_time, None, last_train_tuple[4]
+                terminal_transfer_data(last_train_tuple[3]), regular_transfer_time, None, last_train_tuple[4]
             )
     elif isinstance(train, Train):
         stations = [(s, (train.stations[0], False, train.line, train), train.arrival_time.get(s)) for s in train.stations]

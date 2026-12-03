@@ -22,7 +22,7 @@ def calculate_data(
     path_list: list[PathData], transfer_dict: dict[str, Transfer],
     through_dict: dict[ThroughSpec, list[ThroughTrain]] | None = None,
     *, time_only_mode: bool = False, exclude_next_day: bool = False,
-    metric: Callable[[PathInfo], int] | None = None
+    metric: Callable[[PathInfo], float] | None = None
 ) -> tuple[dict[int, tuple[int, Route | MixedRoutes, dict[str, PathInfo]]], dict[str, set[int]], list[RouteData]]:
     """ Calculate comparison data for a route """
     temp_list: list[tuple[int, Route | MixedRoutes, dict[str, PathInfo]]] = []

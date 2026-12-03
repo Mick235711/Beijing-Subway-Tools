@@ -19,7 +19,7 @@ from src.bfs.common import AbstractPath, Path as BFSPath
 from src.city.city import City
 from src.city.line import Line
 from src.city.through_spec import ThroughSpec
-from src.city.transfer import Transfer, get_station_transfer_time
+from src.city.transfer import Transfer, get_station_transfer_time, terminal_transfer_data
 from src.common.common import add_min_tuple, from_minutes, get_time_repr, to_minutes, TimeSpec
 from src.dist_graph.shortest_path import Graph, Path, shortest_path
 from src.routing.through_train import ThroughTrain, parse_through_train
@@ -194,6 +194,8 @@ def to_trains(
                     cur_date, cur_tuple[0], cur_tuple[1],
                     allow_transfer_shortcuts=allow_transfer_shortcuts
                 )
+            if i == len(new_path) - 1:
+                transfer_time = terminal_transfer_data(transfer_time)
             final_new_path.append((
                 station, (station, next_station, (
                     from_line_name, from_direction, to_line_name, to_direction
