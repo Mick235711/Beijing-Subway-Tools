@@ -44,6 +44,7 @@ class ScoreDetails:
     waiting: int
     walking: int
     fastest_duration: int | None = None
+    minimum_margin: float = float('inf')
 
 
 @dataclass(slots=True)
@@ -85,6 +86,7 @@ class BFSResult:
         self.scored_waiting = None if score_details is None else score_details.waiting
         self.scored_walking = None if score_details is None else score_details.walking
         self.fastest_duration = None if score_details is None else score_details.fastest_duration
+        self.minimum_margin = None if score_details is None else score_details.minimum_margin
         self.pending_walking = 0
         self.previous_key_override: tuple[str, str, str] | None = None
         self.through_only = False
@@ -604,7 +606,7 @@ def path_distance(path: Path, end_station: str) -> int:
 def path_index(
     result: BFSResult, path: Path, transfer_dict: dict[str, Transfer],
     through_dict: dict[ThroughSpec, list[ThroughTrain]] | None = None
-) -> tuple[int, int, int, int, int, int]:
+) -> tuple[int, int, int, float, int, int]:
     """ Index to compare paths """
     network = result.search_network
     selected_through = through_dict if through_dict is not None else (network.through if network is not None else {})
@@ -621,7 +623,7 @@ def path_index(
         result.total_duration(),
         2 * details.changes + details.virtual,
         details.walking,
-        details.waiting,
+        -calculator.minimum_transfer_margin(result, path),
         len(expand_path(path, result.station)),
         result.total_distance(path),
     )

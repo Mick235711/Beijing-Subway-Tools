@@ -343,11 +343,12 @@ class Label:
     changes: int
     last_vehicle: int
     platform_ready: int
+    margin_ready: int
     segment: tuple[SegmentEntry, ...]
     change_history: tuple[ChangeToken, ...]
     walk_context: WalkContext
-    # duration, 2x weighted transfers, walking, waiting, stations, riding distance.
-    rank: tuple[int, int, int, int, int, int]
+    # duration, 2x weighted transfers, walking, negative minimum margin, stations, distance.
+    rank: tuple[int, int, int, float, int, int]
     active: bool = True
 
 
@@ -436,7 +437,7 @@ def _lower_bounds(graph: TimetableGraph, weights: Weights, deadline: int) -> lis
 def _search(
     graph: TimetableGraph, weights: Weights, deadline: int, k: int,
     *, progress_callback: Callable[[int, int], None] | None = None
-) -> list[tuple[int, Path, int, dict[int, tuple[TransferData, bool]], int, int, int]]:
+) -> list[tuple[int, Path, int, dict[int, tuple[TransferData, bool]], int, int, int, float]]:
     """ Search event, visited-station set and, for K, itinerary prefix """
     checks = SameLineContext(
         graph.initial, deadline, graph.city.transfers, graph.city.virtual_transfers,
@@ -448,10 +449,10 @@ def _search(
     order = count()
     initial = Label(
         graph.source, graph.stations[graph.start], 0, False, (), None, None, 0, 0,
-        graph.initial, (), (), (), (0, 0, 0, 0, 0, 0)
+        graph.initial, graph.initial, (), (), (), (0, 0, 0, float('-inf'), 0, 0)
     )
     labels = [initial]
-    queue: list[tuple[int, tuple[int, int, int, int, int, int], int, int, int]] = [
+    queue: list[tuple[int, tuple[int, int, int, float, int, int], int, int, int]] = [
         (bounds[graph.source], initial.rank, 0, next(order), 0)
     ]
 
@@ -459,9 +460,9 @@ def _search(
     # For K, differing itinerary prefixes must remain separate to preserve distinct alternatives.
     # Physical train and entry context remain distinct until same-line changes are validated.
     fronts: dict[tuple, list[int]] = {
-        (graph.source, False, 0, 0, (), (), (), ()): [0]
+        (graph.source, False, 0, 0, (), (), (), (), float('-inf'), graph.initial): [0]
     }
-    results: list[tuple[int, Path, int, dict[int, tuple[TransferData, bool]], int, int, int]] = []
+    results: list[tuple[int, Path, int, dict[int, tuple[TransferData, bool]], int, int, int, float]] = []
     found: set[tuple[tuple[str, ...], ...]] = set()
     while queue and len(results) < k:
         *_, index = heapq.heappop(queue)
@@ -476,7 +477,7 @@ def _search(
             if not path or arrival > deadline:
                 continue
             found.add(label.signature)
-            results.append((label.cost, path, arrival, overrides, label.changes, waiting, walking))
+            results.append((label.cost, path, arrival, overrides, label.changes, waiting, walking, -label.rank[3]))
             if progress_callback is not None:
                 progress_callback(len(results), k)
             continue
@@ -542,14 +543,20 @@ def _search(
             signature = label.signature if step is None or same_direction else label.signature + (step,)
             cost = label.cost + edge.score(weights)
             changes = label.changes + edge.change
-            duration, weighted, walking, waiting, station_count, distance = label.rank
+            duration, weighted, walking, margin, station_count, distance = label.rank
+            if edge.action == "board" and label.segment:
+                margin = max(margin, -(target.minute - label.margin_ready))
             rank = (
                 duration + edge.ride + edge.wait + edge.walk,
                 weighted + 2 * edge.change + int(edge.action == "virtual"),
-                walking + edge.walk, waiting + edge.wait,
+                walking + edge.walk, margin,
                 station_count + edge.stations, distance + edge.distance
             )
             platform_ready = edge.ready if edge.ready is not None else label.platform_ready
+            margin_ready = (
+                edge.ready - int(graph.exclude_edge and edge.transfer is not None)
+                if edge.ready is not None else label.margin_ready
+            )
             segment, change_history = label.segment, label.change_history
             walk_context = label.walk_context
 
@@ -577,13 +584,14 @@ def _search(
                     segment = (entry,)
                 walk_context = ()
                 platform_ready = 0
+                margin_ready = 0
 
+            # Keep different minimum margins separate
             key = (
                 edge.target, restricted, last_vehicle, platform_ready if target.kind == "platform" else 0,
-                signature if k > 1 else (), segment, change_history, walk_context
+                signature if k > 1 else (), segment, change_history, walk_context, margin, margin_ready
             )
             front = fronts.setdefault(key, [])
-            # At the same event, additive tie-break values remain ordered along any common continuation.
             if any(
                 labels[other].active and (labels[other].cost, labels[other].rank) <= (cost, rank) and
                 labels[other].visited & visited == labels[other].visited for other in front
@@ -592,7 +600,7 @@ def _search(
             new_index = len(labels)
             labels.append(Label(
                 edge.target, visited, cost, restricted, signature, index, edge, changes, last_vehicle,
-                platform_ready, segment, change_history, walk_context, rank
+                platform_ready, margin_ready, segment, change_history, walk_context, rank
             ))
             if change_history and (edge.action in ("board", "through") or target.kind == "sink"):
                 path, *_ = _path(graph, labels, new_index)
@@ -701,11 +709,11 @@ def scored_paths(
     weights = score_weights(options.mode, fastest_duration)
     found = _search(graph, weights, deadline, options.k, progress_callback=progress_callback)
     results = []
-    for score, path, arrival, overrides, changes, waiting, walking in found:
+    for score, path, arrival, overrides, changes, waiting, walking, minimum_margin in found:
         arr_time, arr_day = from_minutes(arrival)
         results.append((BFSResult(
             end, day, departure, (arr_time, arr_day),
             allow_transfer_shortcuts=options.allow_transfer_shortcuts,
-            score_details=ScoreDetails(overrides, score / 10, changes, waiting, walking, fastest_duration)
+            score_details=ScoreDetails(overrides, score / 10, changes, waiting, walking, fastest_duration, minimum_margin)
         ), path))
     return results

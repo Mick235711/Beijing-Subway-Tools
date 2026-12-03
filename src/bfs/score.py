@@ -12,12 +12,13 @@ from typing import TYPE_CHECKING, Literal
 
 from src.city.through_spec import ThroughSpec
 from src.city.transfer import Transfer, get_station_transfer_time
-from src.common.common import diff_time_tuple, to_minutes
+from src.common.common import TimeSpec, diff_time_tuple, to_minutes
 from src.routing.through_train import ThroughTrain
 from src.routing.train import Train
 
 if TYPE_CHECKING:
     from src.bfs.avg_shortest_time import PathInfo
+    from src.bfs.bfs import BFSResult, Path
 
 
 ScoreMode = Literal["recommended", "less_transfer"]
@@ -91,6 +92,18 @@ class ScoreBreakdown:
         return "\n".join(lines)
 
 
+@dataclass(frozen=True, slots=True)
+class _TrainLeg:
+    """ Timing and connection details for one train in a concrete path. """
+
+    departure: int
+    day_shift: int
+    continuation: bool
+    transfer_walk: int
+    arrival_spec: TimeSpec
+    duration: int
+
+
 class ScoreCalculator:
     """ Compute and cache scores for the concrete journeys in an analysis. """
 
@@ -120,6 +133,81 @@ class ScoreCalculator:
         """ Score a concrete journey in generalized minutes """
         return self.tenths(info, mode) / 10
 
+    def _train_leg(
+        self, result: BFSResult, path: Path, index: int, previous: Train | None,
+        previous_spec: TimeSpec | None, previous_day_shift: int, via_virtual: bool, cursor: int
+    ) -> _TrainLeg:
+        """ Resolve one train's times, continuity, and station transfer walk. """
+        from src.bfs.bfs import BFSOptions
+
+        station, train = path[index]
+        assert isinstance(train, Train)
+        departure = to_minutes(*train.departure_time[station])
+        day_shift = 0
+        while departure + day_shift < cursor:
+            day_shift += 24 * 60
+        departure += day_shift
+        continuation = False
+        transfer_walk = 0
+        if previous is not None and not via_virtual:
+            query_date = result.start_date + timedelta(days=previous_day_shift // (24 * 60))
+            continuation = (previous == train or previous.loop_next == train or any(
+                spec.covers(query_date) for spec in self.continuations.get((previous, train), [])
+            ))
+            if not continuation and previous.line.name != train.line.name:
+                assert previous_spec is not None
+                override = None if result.transfer_overrides is None else result.transfer_overrides.get(index - 1)
+                transfer = override if override is not None else get_station_transfer_time(
+                    self.transfers, station, previous.line, previous.direction, train.line, train.direction,
+                    query_date, *previous_spec, allow_transfer_shortcuts=result.allow_transfer_shortcuts
+                )
+                transfer_walk = BFSOptions.process_edge(transfer[0][0], exclude_edge=False)
+        end = result.station if index + 1 == len(path) else path[index + 1][0]
+        arrival_spec = train.departure_time[station] if station == end else train.arrival_time_after(station, end)
+        duration = diff_time_tuple(arrival_spec, train.departure_time[station])
+        if duration < 0:
+            duration += 24 * 60
+        return _TrainLeg(departure, day_shift, continuation, transfer_walk, arrival_spec, duration)
+
+    def minimum_transfer_margin(self, result: BFSResult, path: Path) -> float:
+        """ Minimum time after a transfer walk until boarding, excluding initial boarding. """
+        from src.bfs.bfs import BFSOptions
+        from src.bfs.same_line import transfer_options
+
+        if result.minimum_margin is not None:
+            return result.minimum_margin
+        minimum = float('inf')
+        previous: Train | None = None
+        previous_spec = None
+        previous_day_shift = 0
+        cursor = to_minutes(result.initial_time, result.initial_day)
+        via_virtual = False
+        for index, (_, train) in enumerate(path):
+            if not isinstance(train, Train):
+                walk = BFSOptions.process_edge(train[3][0], exclude_edge=False)
+                network = result.search_network
+                transfer = None if network is None else network.virtual_transfers.get((train[0], train[1]))
+                if transfer is not None:
+                    choices = transfer_options(
+                        transfer, train[2], cursor, day=result.start_date, deadline=47 * 60 + 59,
+                        allow_transfer_shortcuts=result.allow_transfer_shortcuts, exclude_edge=False
+                    )
+                    matching = [choice for choice in choices if choice[2] == train[3] and choice[3] == train[4]]
+                    if matching:
+                        cursor = min(start + duration for start, duration, _, _ in matching)
+                    else:
+                        cursor += walk
+                else:
+                    cursor += walk
+                via_virtual = True
+                continue
+            leg = self._train_leg(result, path, index, previous, previous_spec, previous_day_shift, via_virtual, cursor)
+            if previous is not None and not leg.continuation:
+                minimum = min(minimum, leg.departure - cursor - leg.transfer_walk)
+            previous_spec, previous_day_shift = leg.arrival_spec, leg.day_shift
+            cursor, previous, via_virtual = leg.departure + leg.duration, train, False
+        return minimum
+
     def breakdown(self, info: PathInfo, *, cache: bool = True) -> ScoreBreakdown:
         """ Calculate score components for the exact trains and walks in a path """
         from src.bfs.bfs import BFSOptions
@@ -141,50 +229,26 @@ class ScoreCalculator:
             previous_day_shift = 0
             via_virtual = False
             cursor = to_minutes(result.initial_time, result.initial_day)
-            for index, (station, train) in enumerate(path):
+            for index, (_, train) in enumerate(path):
                 if not isinstance(train, Train):
                     duration = BFSOptions.process_edge(train[3][0], exclude_edge=False)
                     walking += duration
                     cursor += duration
                     via_virtual = True
                     continue
-                departure = to_minutes(*train.departure_time[station])
-                day_shift = 0
-                while departure + day_shift < cursor:
-                    day_shift += 24 * 60
-                departure += day_shift
-                continuation = False
-                if previous is not None and not via_virtual:
-                    query_date = result.start_date + timedelta(days=previous_day_shift // (24 * 60))
-                    continuation = (previous == train or previous.loop_next == train or any(
-                        spec.covers(query_date) for spec in self.continuations.get((previous, train), [])
-                    ))
+                leg = self._train_leg(
+                    result, path, index, previous, previous_spec, previous_day_shift, via_virtual, cursor
+                )
                 if previous is not None:
-                    if continuation:
-                        ride += departure - previous_arrival
+                    if leg.continuation:
+                        ride += leg.departure - previous_arrival
                     else:
                         changes += 1
-                        if not via_virtual and previous.line.name != train.line.name:
-                            assert previous_spec is not None
-                            override = None if result.transfer_overrides is None else result.transfer_overrides.get(index - 1)
-                            transfer = override if override is not None else get_station_transfer_time(
-                                self.transfers, station, previous.line, previous.direction, train.line, train.direction,
-                                result.start_date + timedelta(days=previous_day_shift // (24 * 60)), *previous_spec,
-                                allow_transfer_shortcuts=result.allow_transfer_shortcuts
-                            )
-                            walking += BFSOptions.process_edge(transfer[0][0], exclude_edge=False)
-                end = result.station if index + 1 == len(path) else path[index + 1][0]
-                arrival_spec = (
-                    train.departure_time[station] if station == end
-                    else train.arrival_time_after(station, end)
-                )
-                duration = diff_time_tuple(arrival_spec, train.departure_time[station])
-                if duration < 0:
-                    duration += 24 * 60
-                ride += duration
-                previous_arrival = departure + duration
-                previous_spec = arrival_spec
-                previous_day_shift = day_shift
+                        walking += leg.transfer_walk
+                ride += leg.duration
+                previous_arrival = leg.departure + leg.duration
+                previous_spec = leg.arrival_spec
+                previous_day_shift = leg.day_shift
                 cursor = previous_arrival
                 previous, via_virtual = train, False
             walking += result.pending_walking

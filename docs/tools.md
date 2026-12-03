@@ -811,7 +811,9 @@ The formulae used are:
   where `P = clamp(ceil(0.15 × fastest duration), 5, 15)` minutes per change. Top-K searches use the fastest journey
   for the query; route analysis uses each route's shortest duration across its full-day analysis results.
 - Weighted transfers count actual train changes plus half a transfer for each virtual walk.
-- Ties are ordered by duration, weighted transfers, walking, waiting, stations, and riding distance.
+- Ties are ordered by duration, weighted transfers, walking, minimum transfer margin (larger first), stations,
+  and riding distance. The margin is the time between finishing a transfer walk and boarding the next train;
+  initial waiting and through trains do not count.
 
 Both modes require arrival within `clamp(ceil(0.2 × fastest duration), 5, 20)` minutes of the fastest journey.
 
