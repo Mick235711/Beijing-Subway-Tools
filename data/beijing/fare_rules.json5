@@ -33,7 +33,7 @@
         },
         {
             name: "有轨电车",
-            lines: ["西郊线"],
+            lines: ["西郊线", "亦庄T1线"],
             basis: "distance",
             rules: [
                 // 100m为赠送里程，不多收费
