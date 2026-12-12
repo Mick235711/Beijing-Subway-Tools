@@ -25,7 +25,17 @@ def color_to_hex(color_str: str) -> tuple[float, float, float]:
 
 def is_black(color: tuple[float, float, float]) -> bool:
     """ Return true if the text on color should be drawn black instead of white """
-    return 0.299 * color[0] + 0.587 * color[1] + 0.114 * color[2] >= 149
+    def linearize(component: float) -> float:
+        """ Map the color component to linear space """
+        value = max(min(component / 255, 1.0), 0.0)
+        if value <= 0.04045:
+            return value / 12.92
+        return ((value + 0.055) / 1.055) ** 2.4
+
+    # Apply WCAG 4.5:1 contrast ratio threshold for black text on color background
+    r, g, b = (linearize(component) for component in color)
+    luminance = 0.2126 * r + 0.7152 * g + 0.0722 * b
+    return luminance >= 0.17913
 
 
 class Shape(ABC):
