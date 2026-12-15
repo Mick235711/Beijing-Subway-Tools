@@ -121,6 +121,21 @@
 .route-tab-shorthand-selection .q-select .q-field__input--padding {
     max-width: 50px;
 }
+.route-tab-shorthand-selection .shorthand-route-select .q-field__input--padding {
+    width: 0;
+    min-width: 0;
+    max-width: 0;
+    padding: 0;
+}
+.shorthand-route-select .q-field__native {
+    min-width: 0;
+}
+.shorthand-route-select .q-field__append {
+    padding-left: 0;
+}
+.shorthand-route-result > :not(.shorthand-route-select) + * {
+    margin-left: 7px;
+}
 .route-tab-top-selection .q-select .q-field__input--padding {
     max-width: 50px;
 }

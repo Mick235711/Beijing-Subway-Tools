@@ -3,6 +3,7 @@
 
 """ Route shorthand parsing shared by the CLI and frontend """
 
+# Libraries
 from src.bfs.common import AbstractPath
 from src.city.city import City
 from src.city.line import Line
@@ -255,3 +256,78 @@ def parse_shorthand(shorthand: str, city: City, start: str, end: str, *, interac
         path.append((cur_starting, path_entry))
         cur_starting = next_station
     return path, end
+
+
+def shorthand_routes(shorthand: str, city: City, start: str, end: str) -> list[Route]:
+    """ Enumerate valid interpretations, ordering the existing greedy choices first """
+    processed = parse_lines_from_shorthand([x.strip() for x in shorthand.split("-")], city)
+    entries = [(i, entry) for i, entry in enumerate(processed) if not isinstance(entry, str)]
+    routes: list[Route] = []
+
+    def visit(position: int, station: str, path: AbstractPath) -> None:
+        """ Visit a position in the shorthand """
+        i, entry = entries[position]
+        if position == len(entries) - 1:
+            candidates = [end]
+        elif isinstance(next_item := processed[i + 1], str):
+            candidates = [next_item]
+        else:
+            next_entry = next_item
+            prev_hint = None if i == 0 else processed[i - 1]
+            next_hint = None if i + 2 >= len(processed) else processed[i + 2]
+            if entry is None:
+                candidates = [
+                    b for (a, b), transfer in city.virtual_transfers.items() if a == station and any(
+                        (not isinstance(prev_hint, tuple) or f == prev_hint[0].name)
+                        and isinstance(next_entry, tuple) and t == next_entry[0].name
+                        for f, _, t, _ in transfer.transfer_time
+                    )
+                ]
+            elif next_entry is None:
+                candidates = [
+                    a for (a, b), transfer in city.virtual_transfers.items()
+                    if a != station and (not isinstance(next_hint, str) or b == next_hint) and any(
+                        f == entry[0].name and
+                        (not isinstance(next_hint, tuple) or t == next_hint[0].name)
+                        for f, _, t, _ in transfer.transfer_time
+                    )
+                ]
+            else:
+                candidates = [s for s in entry[0].stations if s in next_entry[0].stations]
+            ok, preferred = calculate_next(city, station, prev_hint, entry, next_entry, next_hint, interactive=False)
+            if ok and preferred in candidates:
+                candidates.remove(preferred)
+                candidates.insert(0, preferred)
+        for destination in dict.fromkeys(candidates):
+            if station == destination:
+                continue
+            if entry is None:
+                if (station, destination) not in city.virtual_transfers:
+                    continue
+                path_entries: list[tuple[str, str] | None] = [None]
+            else:
+                line, specified = entry
+                if station not in line.stations or destination not in line.stations:
+                    continue
+                if specified is None and line.in_end_circle(station) and line.in_end_circle(destination) and any(
+                    not line.is_in_direction(d, station, destination) for d in line.end_circle_spec
+                ):
+                    continue
+                directions: list[str] = [specified] if specified is not None else [line.determine_direction(station, destination)]
+                if specified is None and line.loop:
+                    directions += [d for d in line.directions if d not in directions]
+                path_entries = [
+                    (line.name, d) for d in directions if station in line.direction_stations(d)
+                    and destination in line.direction_stations(d) and
+                    (line.loop or line.is_in_direction(d, station, destination))
+                ]
+            for path_entry in path_entries:
+                new_path: AbstractPath = path + [(station, path_entry)]
+                if position == len(entries) - 1:
+                    routes.append((new_path, end))
+                else:
+                    visit(position + 1, destination, new_path)
+
+    if entries:
+        visit(0, start, [])
+    return routes

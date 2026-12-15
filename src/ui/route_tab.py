@@ -40,7 +40,7 @@ from src.routing.through_train import parse_through_train, ThroughTrain
 from src.routing.train import parse_all_trains
 from src.routing_pk.common import Route, route_str, RouteData, reverse_route
 from src.routing_pk.route_analysis import PathData, calculate_data, strip_routes, reassign_index
-from src.routing_pk.shorthand import validate_shorthand, parse_shorthand
+from src.routing_pk.shorthand import validate_shorthand, parse_shorthand, shorthand_routes, parse_lines_from_shorthand
 from src.ui.common import get_station_html, get_station_selector_options, get_line_selector_options, get_date_input, \
     get_station_row, calculate_moving_average, get_time_input, get_chart_options
 from src.ui.drawers import refresh_station_drawer, refresh_line_drawer, get_line_badge, get_station_badge, \
@@ -516,9 +516,117 @@ def add_route_guided(city: City, on_route_change: Callable[[Route], None]) -> No
 def add_route_shorthand(city: City, on_route_change: Callable[[Route], None]) -> None:
     """ Shorthand panel to add new routes """
     current_route: Route | None = None
+    routes: list[Route] = []
+
+    def route_direction(route: Route, index: int) -> str:
+        """ Get the direction of a line segment """
+        segment = route[0][index][1]
+        assert segment is not None
+        return segment[1]
+
+    def show_route() -> None:
+        """ Show the selected route and report invalid combinations """
+        nonlocal current_route
+        assert current_route is not None
+        route_container.clear()
+        with route_container:
+            with ui.row().classes("items-center gap-x-0 flex-wrap shorthand-route-result"):
+                render_shorthand_choices()
+            valid = current_route in routes
+            add_button.set_enabled(valid)
+            if not valid:
+                with ui.row().classes("items-center text-negative"):
+                    ui.icon("error")
+                    ui.label("These selections do not form a valid route")
+
+    def render_shorthand_choices() -> None:
+        """ Render route segments and their selectors in order """
+        nonlocal current_route
+        assert current_route is not None
+        processed = parse_lines_from_shorthand([x.strip() for x in route_input.value.strip().split("-")], city)
+        entries = [(i, entry) for i, entry in enumerate(processed) if not isinstance(entry, str)]
+        for index, (source_index, entry) in enumerate(entries):
+            station = current_route[0][index][0]
+            station_selector = False
+            # A transfer is explicit when the station precedes this entry in the input.
+            if index and not isinstance(processed[source_index - 1], str):
+                options = list(dict.fromkeys(r[0][index][0] for r in routes))
+                selected = station
+                if len(options) > 1:
+                    def change_station(event, idx=index):
+                        """ Handle station changes """
+                        nonlocal current_route
+                        assert current_route is not None
+                        path = current_route[0][:]
+                        path[idx] = (event.value, path[idx][1])
+                        for segment_index in (idx - 1, idx):
+                            segment_entry = entries[segment_index][1]
+                            start = path[segment_index][0]
+                            stop = path[segment_index + 1][0] if segment_index + 1 < len(path) else current_route[1]
+                            if (
+                                segment_entry is not None and segment_entry[1] is None and
+                                not segment_entry[0].loop and start != stop and
+                                start in segment_entry[0].stations and stop in segment_entry[0].stations
+                            ):
+                                line = segment_entry[0]
+                                path[segment_index] = (start, (line.name, line.determine_direction(start, stop)))
+                        current_route = (path, current_route[1])
+                        show_route()
+                    select = ui.select(
+                        get_station_selector_options({s: city.station_lines[s] for s in options}),
+                        value=selected, on_change=change_station
+                    ).props("dense borderless options-dense options-html").classes("shorthand-route-select")
+                    with select.add_slot("selected"):
+                        get_station_badge(
+                            station, show_badges=False, show_code_badges=False,
+                            show_line_badges=False, add_click=False
+                        )
+                    station_selector = True
+            if not station_selector:
+                get_station_badge(station, show_badges=False, show_code_badges=False, show_line_badges=False)
+            direction_selector = False
+            if entry is not None and entry[0].loop and entry[1] is None:
+                directions = list(dict.fromkeys(route_direction(r, index) for r in routes))
+                selected_dir = route_direction(current_route, index)
+                if len(directions) > 1:
+                    line = entry[0]
+                    start = current_route[0][index][0]
+                    stop = current_route[0][index + 1][0] if index + 1 < len(entries) else current_route[1]
+                    labels = {d: (f"{d} ({len(line.two_station_intervals(start, stop, d))} stations, "
+                                  f"{distance_str(line.two_station_dist(d, start, stop))})")
+                              if start != stop and start in line.direction_stations(d) and
+                              stop in line.direction_stations(d) else d for d in directions}
+                    def change_direction(event, idx=index):
+                        """ Handle direction changes """
+                        nonlocal current_route
+                        assert current_route is not None
+                        path = current_route[0][:]
+                        segment = path[idx][1]
+                        assert segment is not None
+                        path[idx] = (path[idx][0], (segment[0], event.value))
+                        current_route = (path, current_route[1])
+                        show_route()
+                    select = ui.select(
+                        labels, value=selected_dir, on_change=change_direction
+                    ).props("dense borderless options-dense").classes("shorthand-route-select")
+                    with select.add_slot("selected"):
+                        get_line_badge(line, force_icon_dir=selected_dir)
+                    direction_selector = True
+            if not direction_selector:
+                line_direction = current_route[0][index][1]
+                if line_direction is None:
+                    with ui.badge(color="black"):
+                        ui.icon("multiple_stop")
+                else:
+                    line = city.lines[line_direction[0]]
+                    get_line_badge(line, force_icon_dir=line_direction[1], add_click=True)
+        get_station_badge(current_route[1], show_badges=False, show_code_badges=False, show_line_badges=False)
+
     def on_input_change() -> None:
         """ Handle input changes """
-        nonlocal current_route
+        nonlocal current_route, routes
+        current_route = None
+        routes = []
         error_message = ""
         if start_station.value is None:
             error_message = "Please provide a start station"
@@ -536,11 +644,12 @@ def add_route_shorthand(city: City, on_route_change: Callable[[Route], None]) ->
             elif not validation_result:
                 error_message = "Incorrect routing"
             else:
-                result = parse_shorthand(shorthand, city, start_station.value, end_station.value, interactive=False)
-                if isinstance(result, str):
-                    error_message = result
+                routes = shorthand_routes(shorthand, city, start_station.value, end_station.value)
+                if routes:
+                    current_route = routes[0]
                 else:
-                    current_route = result
+                    result = parse_shorthand(shorthand, city, start_station.value, end_station.value, interactive=False)
+                    error_message = result if isinstance(result, str) else "No valid route found"
 
         route_container.clear()
         with route_container:
@@ -551,9 +660,7 @@ def add_route_shorthand(city: City, on_route_change: Callable[[Route], None]) ->
                     ui.label(error_message)
             else:
                 add_button.set_enabled(True)
-                with ui.row().classes("items-center gap-x-1"):
-                    assert current_route is not None, current_route
-                    display_route(city.lines, current_route)
+                show_route()
 
     def on_add_route() -> None:
         """ Handle add route button clicks """
