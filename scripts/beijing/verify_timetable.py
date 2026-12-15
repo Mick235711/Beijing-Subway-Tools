@@ -133,12 +133,40 @@ def print_stations(entries: list[StationCode], args: argparse.Namespace) -> None
         ))
 
 
+def print_catalogue_changes(previous: Catalogue | None, current: Catalogue) -> None:
+    """ Compare station-line records with the catalogue from the last fetch """
+    if previous is None:
+        print("No previous catalogue to compare (first fetch).")
+        return
+    old = {row.device_location: row for row in previous.entries}
+    new = {row.device_location: row for row in current.entries}
+    added = sorted(new.keys() - old.keys())
+    removed = sorted(old.keys() - new.keys())
+    changed = sorted(code for code in old.keys() & new.keys() if old[code] != new[code])
+    print(f"Changes since last fetch: {len(added)} added, {len(removed)} removed, {len(changed)} changed")
+    for label, codes, records in (("Added", added, new), ("Removed", removed, old)):
+        for code in codes:
+            row = records[code]
+            print(f"  {label}: {code} ({row.line_name} / {row.station_name})")
+    for code in changed:
+        before, after = asdict(old[code]), asdict(new[code])
+        differences = ", ".join(
+            f"{field}: {before[field]!r} -> {after[field]!r}"
+            for field in before if before[field] != after[field]
+        )
+        print(f"  Changed: {code} ({old[code].line_name} / {old[code].station_name}): {differences}")
+    if previous.version != current.version and not (added or removed or changed):
+        print("  Source files changed, but station-line entries are unchanged.")
+
+
 def query_codes(args: argparse.Namespace, cache: Path) -> None:
     """ Keep catalogue inspection independent of timetable support """
     if args.query == "refresh":
+        previous = load_catalogue(cache) if (cache / "catalogue" / "latest.json").exists() else None
         with NetworkClient(cache, args.max_requests) as client:
             catalogue = refresh_catalogue(client)
         print(f"Cached {len(catalogue.entries)} station-line codes; version {catalogue.version}")
+        print_catalogue_changes(previous, catalogue)
         return
     if args.query == "decode":
         line_code, station_code = decode_location(args.device_location)
