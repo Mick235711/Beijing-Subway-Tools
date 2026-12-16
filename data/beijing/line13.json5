@@ -52,31 +52,31 @@
             "东行": {
                 "工作日": {
                     schedule: [
-                        {first_train: "05:34", delta: [7, 7, 8, 6, 6, 6, 7, 5, 8, 6, 4, 4, 4, 4]},
-                        {first_train: "07:01", delta: [[7, [4]], [3, [3, 4, 3, 3]], [11, [3]], [5, [4, 3, 3, 3]]]},
-                        {first_train: "09:50", delta: [3, 3, 4, 2, 3, 3, 6, 6, 6, 6, [20, [9, 8]], 8]},
-                        {first_train: "16:28", delta: [6, 6, 4, 4, 5, 4, 4, [23, [4, 3]], 4, 4, 4, 4]},
-                        {first_train: "20:03", delta: [4, 5, 4, 5, 4, 6, 4, 4, 3, 5, 5, 4, 3, 7, [11, [6]]]},
-                        {first_train: "22:18", delta: [7, [5, [8]], 9, 9, 10, 10, 11]}
+                        {first_train: "05:35", delta: [7, 6, 8, 6, 6, 7, 7, 5, 7, 7, 4, 4, 4, 3]},
+                        {first_train: "07:01", delta: [4, 4, 5, 4, 4, 3, 5, [3, [3, 3, 4, 3]], [12, [3]], [6, [4, 3, 3, 3]]]},
+                        {first_train: "10:06", delta: [3, 6, 6, 6, 6, [20, [8, 9]], 8, 7, 7, 6, 3]},
+                        {first_train: "16:49", delta: [4, 5, [23, [4, 3]], [6, [4]], 5, 4, 5, 5, 4, 5, 5]},
+                        {first_train: "20:40", delta: [3, 4, 6, 4, 3, 7, [12, [6]], 7, [5, [8]], 9, 9, 10]},
+                        {first_train: "23:44", delta: [11]}
                     ],
                     filters: [
-                        {plan: "霍营回库车", trains: ["08:38", "08:51"]},
-                        {plan: "霍营回库车", first_train: "09:01", skip_trains: 1, until: "10:05"},
+                        {plan: "霍营回库车", trains: ["08:39", "08:52"]},
+                        {plan: "霍营回库车", first_train: "09:02", skip_trains: 1, until: "10:06"},
                         {plan: "霍营回库车", first_train: "18:57", skip_trains: 1, count: 3},
-                        {plan: "霍营回库车", first_train: "19:21", skip_trains: 1, count: 3},
-                        {plan: "霍营回库车", trains: ["19:46", "20:39"]},
-                        {plan: "霍营回库车", first_train: "20:56", skip_trains: 2, count: 3},
-                        {plan: "霍营回库车", trains: ["21:54", "22:12"]},
-                        {plan: "霍营回库车", first_train: "22:49", until: "23:54"}
+                        {plan: "霍营回库车", first_train: "19:22", skip_trains: 1, count: 3},
+                        {plan: "霍营回库车", trains: ["19:47", "20:40"]},
+                        {plan: "霍营回库车", first_train: "20:57", skip_trains: 2, count: 3},
+                        {plan: "霍营回库车", trains: ["21:55", "22:13"]},
+                        {plan: "霍营回库车", first_train: "22:50", until: "23:55"}
                     ]
                 },
                 "双休日": {
                     schedule: [
-                        {first_train: "05:34", delta: [[5, [8]], 7, 8, 8, 8, 9, [110, [8]], 9, 9, 9, [5, [8]]]},
-                        {first_train: "22:51", delta: [10, 9, 8, 8, 9, 9, 10]}
+                        {first_train: "05:35", delta: [[5, [8]], 7, 8, 8, 8, 9, [111, [8]], 9, 9, 8, 9, 8]},
+                        {first_train: "22:34", delta: [8, 9, 10, 10, 8, 8, 9, 9, 10]}
                     ],
                     filters: [
-                        {plan: "霍营回库车", first_train: "22:51", until: "23:54"}
+                        {plan: "霍营回库车", first_train: "22:51", until: "23:55"}
                     ]
                 }
             },
