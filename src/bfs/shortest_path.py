@@ -185,7 +185,7 @@ def get_kth_path(
                 city, include_lines=args.include_lines, exclude_lines=args.exclude_lines,
                 include_virtual=(not args.exclude_virtual), include_circle=(not args.exclude_single)
             )
-            path_dict = shortest_path(graph, start[0], fare_mode=True)
+            path_dict = shortest_path(graph, start[0], fare_mode=True, target_station=end[0])
             if end[0] not in path_dict:
                 print("Unreachable!")
                 sys.exit(0)

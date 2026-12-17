@@ -12,6 +12,21 @@ import networkx as nx
 from src.bfs.avg_shortest_time import shortest_path_args
 from src.city.ask_for_city import ask_for_city
 from src.dist_graph.adaptor import get_dist_graph
+from src.dist_graph.shortest_path import Graph
+
+
+def to_simple_graph(graph: Graph) -> nx.Graph:
+    """ Export each station pair using its shortest available connection """
+    result: nx.Graph = nx.Graph()
+    for station, edges in graph.items():
+        for (other, line), distance in edges.items():
+            if result.has_edge(station, other) and result[station][other]["weight"] <= distance:
+                continue
+            if result.has_edge(station, other):
+                result[station][other].clear()
+            attributes = {} if line is None else {"line": line.name}
+            result.add_edge(station, other, weight=distance, **attributes)
+    return result
 
 
 def export_graph(graph: nx.Graph, output_file: str, output_format: str = "auto", indent: int | None = None) -> None:
@@ -70,13 +85,7 @@ def main() -> None:
     )
 
     # Construct NetworkX graph
-    nx_graph: nx.Graph = nx.Graph()
-    for station, edges in graph.items():
-        for (to_station, line), dist in edges.items():
-            if line is not None:
-                nx_graph.add_edge(station, to_station, weight=dist, line=line.name)
-            else:
-                nx_graph.add_edge(station, to_station, weight=dist)
+    nx_graph = to_simple_graph(graph)
     export_graph(nx_graph, args.output, args.format, args.json_indent)
 
 

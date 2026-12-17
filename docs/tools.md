@@ -801,6 +801,7 @@ Find the shortest K routes between two stations. Time mode uses timetable BFS an
 Distance and station-count modes use Yen's loopless-path algorithm over the static multigraph, with Dijkstra as
 the shortest-path search: physical edge lengths are used for `distance`, while every traversed edge has cost 1
 for `station`. Parallel edges on different lines remain distinct alternatives.
+Station-count ties prefer fewer transfers, then shorter riding distance.
 
 `recommended` and `less_transfer` use scheduled train events and rank station-simple journeys by generalized
 score reflecting people's psychological perception of the duration.
@@ -1360,6 +1361,8 @@ options:
   --exclude-single      Exclude single-direction lines
 ```
 Export the distance graph into various format [supported by NetworkX](https://networkx.org/documentation/stable/reference/readwrite/index.html).
+The exported simple graph keeps the shortest available connection for each station pair, together with that
+connection's line attribute. Other parallel connections are omitted.
 
 If `--format` is not specified, the graph format will be automatically detected from the specified file extension.
 
@@ -3276,6 +3279,7 @@ options:
 ```
 Draw all the clusters formed by interconnected transfer/regular stations on the map.
 By default, clusters are ordered by number of stations; passing `-d distance` can change to order by total sum of edge lengths.
+With `--limit-same-line`, distances and drawn connections are restricted to the cluster's line.
 `-n` only affects the console output; all clusters will be drawn on the graph.
 
 Example Usage:
@@ -3371,6 +3375,7 @@ Optionally, you can also pass a baseline file. This baseline file is in CSV form
 appending `--data-output xxx.csv`, and will be used as the comparison baseline. Each path will show +5% and -5%
 instead of absolute value. By default, changes less than the threshold (default to 0.01, meaning +-1%) will not be
 drawn. You can change the threshold through the `--baseline-threshold` parameter.
+CSV files start with the header `from,to,line,load`. The line field is `(virtual)` for virtual transfers.
 
 Example Usage:
 <pre>

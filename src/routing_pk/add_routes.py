@@ -197,7 +197,7 @@ def add_by_kth(city: City, args: argparse.Namespace, *, with_intermediate: bool 
         )
         _, start, end, _, _ = ask_for_shortest_path(args, existing_city=city)
         if data_source == "Fare":
-            path_dict = shortest_path(graph, start[0], fare_mode=True)
+            path_dict = shortest_path(graph, start[0], fare_mode=True, target_station=end[0])
             static_results = [] if end[0] not in path_dict else [path_dict[end[0]]]
         else:
             static_results = k_shortest_static_path(

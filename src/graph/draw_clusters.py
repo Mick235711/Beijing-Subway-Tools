@@ -74,6 +74,21 @@ def floodfill(
     return clusters
 
 
+def cluster_distance(graph: Graph, cluster: set[str], only_line: Line | None = None) -> int:
+    """ Sum each undirected connection once within the selected line """
+    visited: set[tuple[str, str, Line | None]] = set()
+    total = 0
+    for station in cluster:
+        for (other, line), distance in graph[station].items():
+            if other not in cluster or (only_line is not None and line is not only_line):
+                continue
+            key = (min(station, other), max(station, other), line)
+            if key not in visited:
+                visited.add(key)
+                total += distance
+    return total
+
+
 def main() -> None:
     """ Main function """
     def append_arg(parser: argparse.ArgumentParser) -> None:
@@ -94,47 +109,35 @@ def main() -> None:
         include_virtual=(not args.exclude_virtual)
     )
     print("Largest/Smallest " + ("Non-Transfer" if args.exclude_transfer else "Transfer") + " Station Clusters:")
+    connected: list[tuple[Line | None, set[str]]] = []
     if args.limit_same_line:
         include_lines = None if args.include_lines is None else {x.strip() for x in args.include_lines.split(",")}
         exclude_lines = None if args.exclude_lines is None else {x.strip() for x in args.exclude_lines.split(",")}
-        connected = []
         for line in city.lines.values():
             if include_lines is not None and line.name not in include_lines:
                 continue
             if exclude_lines is not None and line.name in exclude_lines:
                 continue
-            connected += floodfill(
+            connected += [(line, cluster) for cluster in floodfill(
                 city, graph, only_line=line,
                 only_transfer=(not args.exclude_transfer), exclude_virtual=args.exclude_virtual
-            )
+            )]
     else:
-        connected = floodfill(
+        connected = [(None, cluster) for cluster in floodfill(
             city, graph, only_transfer=(not args.exclude_transfer), exclude_virtual=args.exclude_virtual
-        )
-    connected = sorted(connected, key=lambda x: (-len(x), min(to_pinyin(y)[0] for y in x)))
+        )]
+    connected = sorted(connected, key=lambda x: (-len(x[1]), min(to_pinyin(y)[0] for y in x[1])))
+    connected_list: list[tuple[int, set[str], Line | None]]
     if args.data_source == "station":
-        connected_list = [(len(d), d) for d in connected]
+        connected_list = [(len(cluster), cluster, line) for line, cluster in connected]
     else:
-        connected_list = []
-        for cluster in connected:
-            total_length = 0
-            visited: set[str] = set()
-            for station in cluster:
-                visited.add(station)
-                carried_any = False
-                for (next_station, _), dist in graph[station].items():
-                    if next_station not in cluster or next_station in visited:
-                        continue
-                    total_length += dist
-                    carried_any = True
-                if not carried_any:
-                    visited.remove(station)
-            connected_list.append((total_length, cluster))
+        connected_list = [(cluster_distance(graph, cluster, line), cluster, line) for line, cluster in connected]
         connected_list = sorted(connected_list, key=lambda x: (x[0], len(x[1])), reverse=True)
     display_first(
         connected_list, lambda data:
         (suffix_s("station", data[0]) if args.data_source == "station" else distance_str(data[0])) +
-        ": " + ", ".join(city.station_full_name(s) for s in sorted(data[1], key=lambda x: to_pinyin(x)[0])),
+        ": " + (data[2].full_name() + ": " if data[2] is not None else "") +
+        ", ".join(city.station_full_name(s) for s in sorted(data[1], key=lambda x: to_pinyin(x)[0])),
         limit_num=args.limit_num
     )
 
@@ -144,22 +147,19 @@ def main() -> None:
     img_new = Image.new("RGBA", img.size)
     draw_new = ImageDraw.Draw(img_new)
     edge_wide = get_edge_wide(map_obj)
-    drawn: set[str] = set()
-    for i, (_, cluster) in enumerate(connected_list):
+    for i, (_, cluster, only_line) in enumerate(connected_list):
+        drawn: set[tuple[str, str]] = set()
         for station in cluster:
-            drawn.add(station)
-            carried_any = False
-            for next_station, _ in graph[station].keys():
-                if next_station not in cluster or next_station in drawn:
+            for next_station, edge_line in graph[station].keys():
+                key = (min(station, next_station), max(station, next_station))
+                if next_station not in cluster or key in drawn or (only_line is not None and edge_line is not only_line):
                     continue
+                drawn.add(key)
                 draw_path(
                     draw_new, map_obj, station, next_station, get_color_from_cmap(cmap, i), i,
                     get_ordinal_alpha(args.max_colors - 1 - min(i, args.max_colors - 1), args.max_colors),
                     edge_wide, is_index=True
                 )
-                carried_any = True
-            if not carried_any:
-                drawn.remove(station)
     img.paste(img_new, mask=img_new)
     print(f"Drawing done! Saving to {args.output}...")
     img.save(args.output, dpi=(args.dpi, args.dpi))

@@ -201,15 +201,11 @@ def get_congestion_stats(
                 expanded = expand_path(path, to_station, expand_all=True)
                 for i, (path_station, path_train) in enumerate(expanded):
                     next_station = to_station if i == len(expanded) - 1 else expanded[i + 1][0]
+                    line_name = path_train.line.name if isinstance(path_train, Train) else None
                     if have_direction:
-                        load_key = (
-                            path_station, next_station, path_train.line.name if isinstance(path_train, Train) else None
-                        )
+                        load_key = (path_station, next_station, line_name)
                     else:
-                        load_key = (path_station, next_station, None)
-                        rev_load_key = (next_station, path_station, None)
-                        if rev_load_key in load_dict:
-                            load_key = rev_load_key
+                        load_key = (min(path_station, next_station), max(path_station, next_station), line_name)
                     if load_key not in load_dict:
                         load_dict[load_key] = (0, set(), set())
                     load_dict[load_key] = (load_dict[load_key][0] + load, load_dict[load_key][1], load_dict[load_key][2])
@@ -462,6 +458,40 @@ def print_congestion(
                   lambda x: people_label(x[0], path_count) + f": {x[1]}", limit_num=limit_num)
 
 
+def read_congestion_data(filename: str) -> dict[tuple[str, str, str | None], float]:
+    """ Read from, to, line, load records without merging parallel lines """
+    result: dict[tuple[str, str, str | None], float] = {}
+    with open(filename, newline="") as stream:
+        reader = csv.reader(stream)
+        if next(reader, None) != ["from", "to", "line", "load"]:
+            raise ValueError(f"{filename}: expected CSV header from,to,line,load; regenerate old baselines")
+        for index, row in enumerate(reader, start=2):
+            if len(row) != 4:
+                raise ValueError(f"{filename}:{index}: expected four columns: from,to,line,load")
+            start, end, line, load = row
+            if not line:
+                raise ValueError(f"{filename}:{index}: use (virtual) for virtual transfers instead of an empty line")
+            key = (start, end, None if line == "(virtual)" else line)
+            result[key] = result.get(key, 0.0) + float(load)
+    return result
+
+
+def aggregate_congestion(
+    loads: dict[tuple[str, str, str | None], float],
+    baseline: dict[tuple[str, str, str | None], float] | None = None
+) -> dict[tuple[str, str], tuple[float, float]]:
+    """ Sum shared map geometry after matching baseline records by direction and line """
+    result: dict[tuple[str, str], tuple[float, float]] = {}
+    for key, people in loads.items():
+        if baseline is not None and baseline.get(key, 0.0) <= 0:
+            continue
+        start, end, _ = key
+        pair = (min(start, end), max(start, end))
+        current, previous = result.get(pair, (0.0, 0.0))
+        result[pair] = (current + people, previous + (0.0 if baseline is None else baseline[key]))
+    return result
+
+
 def draw_congestion(
     load_dict: dict[tuple[str, str, str | None], tuple[float, set[TimeSpec], set[Train | VTSpec]]],
     city: City, cmap: Colormap,
@@ -478,40 +508,36 @@ def draw_congestion(
     edge_wide = get_edge_wide(map_obj)
 
     # Determine a baseline coefficient
-    baseline_dict: dict | None = None
+    loads = {key: data[0] for key, data in load_dict.items()}
+    baseline_dict = None if baseline is None else read_congestion_data(baseline)
     coefficient = 1.0
     if baseline is not None:
-        baseline_dict = {}
-        with open(baseline) as fp:
-            reader = csv.reader(fp)
-            for f, t, p in reader:
-                baseline_dict[(f, t)] = float(p)
-
         # Find the most common load ratio difference
-        load_diffs = [val[0] / baseline_dict[(s, t)] for (s, t, _), val in load_dict.items() if (s, t) in baseline_dict]
-        coefficient = float(Counter(f"{x:.2f}" for x in load_diffs).most_common(1)[0][0])
+        assert baseline_dict is not None
+        load_diffs = [people / baseline_dict[key] for key, people in loads.items()
+                      if people > 0 and baseline_dict.get(key, 0.0) > 0]
+        if load_diffs:
+            coefficient = float(Counter(f"{x:.2f}" for x in load_diffs).most_common(1)[0][0])
+            if coefficient == 0:
+                coefficient = min(load_diffs)
         print(f"Baseline coefficient: {coefficient:.2f}")
 
     # Draw paths
-    min_people = min([x[0] for x in load_dict.values()])
-    max_people = max([x[0] for x in load_dict.values()])
+    drawing_loads = aggregate_congestion(loads, baseline_dict)
+    min_people = min((x[0] for x in drawing_loads.values()), default=0.0)
+    max_people = max((x[0] for x in drawing_loads.values()), default=0.0)
     print(f"Drawing paths... (min = {min_people / 1000:.2f}, max = {max_people / 1000:.2f})")
-    for (from_station, to_station, _), (people, _, _) in load_dict.items():
+    for (from_station, to_station), (people, previous) in drawing_loads.items():
         edge_label = percentage_str(people / path_count) if use_percentage and path_count else f"{people / 1000:.2f}"
         if baseline_dict is None:
-            alpha = (people - min_people) / (max_people - min_people)
+            alpha = (people - min_people) / (max_people - min_people) if max_people > min_people else 0.5
             draw_path(
                 draw_new, map_obj, from_station, to_station,
                 cmap, edge_label, alpha, edge_wide
             )
         else:
-            if (from_station, to_station) not in baseline_dict:
-                if (to_station, from_station) in baseline_dict:
-                    from_station, to_station = to_station, from_station
-                else:
-                    continue
             people /= coefficient
-            people /= baseline_dict[(from_station, to_station)]
+            people /= previous
             if abs(people - 1.0) < baseline_threshold:
                 continue
             # map -10% (0.9) -> 1.0, 0% -> 0.5, +10% (1.1) -> 0.0
@@ -569,10 +595,11 @@ def save_congestion_data(
 ) -> None:
     """ Export congestion data to a given file """
     print(f"Writing congestion data to {data_output}...")
-    with open(data_output, "w") as fp:
+    with open(data_output, "w", newline="") as fp:
         writer = csv.writer(fp)
-        for (from_station, to_station, _), (people, _, _) in load_dict.items():
-            writer.writerow([from_station, to_station, people])
+        writer.writerow(["from", "to", "line", "load"])
+        for (from_station, to_station, line), (people, _, _) in load_dict.items():
+            writer.writerow([from_station, to_station, "(virtual)" if line is None else line, people])
 
 
 def main() -> None:
