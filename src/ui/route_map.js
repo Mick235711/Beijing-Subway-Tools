@@ -186,6 +186,10 @@ window.routeMapStopAttachment = function(key) {
     if (!attachment) return;
     attachment.observer.disconnect();
     window._routeMapAttachments.delete(key);
+    // Restore Vue's ownership before NiceGUI deletes the viewer from its host.
+    const host = document.getElementById(attachment.hostId);
+    if (host) host.appendChild(attachment.viewer);
+    else attachment.viewer.remove();
 };
 
 window.routeMapAttach = function(key, targetId, viewerId, hostId) {
@@ -198,7 +202,6 @@ window.routeMapAttach = function(key, targetId, viewerId, hostId) {
     const ensureAttached = () => {
         if (!document.getElementById(hostId)) {
             window.routeMapStopAttachment(key);
-            viewer.remove();
             return;
         }
         const target = document.getElementById(targetId);
@@ -206,7 +209,7 @@ window.routeMapAttach = function(key, targetId, viewerId, hostId) {
     };
     const observer = new MutationObserver(ensureAttached);
     observer.observe(app, {childList: true, subtree: true});
-    window._routeMapAttachments.set(key, {observer, viewer});
+    window._routeMapAttachments.set(key, {observer, viewer, hostId});
     ensureAttached();
 };
 

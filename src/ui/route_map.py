@@ -35,7 +35,7 @@ SKETCH_STATION = "#777777"
 SKETCH_TRANSFER = "#b0b0b0"
 PATH_FALLBACK = "var(--q-primary)"
 HIT_STROKE_WIDTH = 16
-STATION_NAME_MODES = ["All", "Path", "Points", "None"]
+STATION_NAME_MODES = ["All", "Path", "Transfer", "Points", "None"]
 
 
 @dataclass(frozen=True)
@@ -271,6 +271,18 @@ class MapRouteState:
         if len(edges) == 0:
             return self.waypoints[:1]
         return [edges[0][0]] + [end for _, end, _ in edges]
+
+    def selected_transfer_stations(self) -> set[str]:
+        """ Return line-change stations, including both ends of a virtual transfer """
+        stations: set[str] = set()
+        previous: tuple[str, str, Line | None] | None = None
+        for edge in self.selected_edges():
+            if edge[2] is None:
+                continue
+            if previous is not None and previous[2] != edge[2]:
+                stations.update((previous[1], edge[0]))
+            previous = edge
+        return stations
 
 
 def shape_bounds(shape: Shape) -> tuple[float, float, float, float]:
@@ -583,6 +595,9 @@ def build_map_svg(
         elif station_name_mode == "Path":
             label_stations = path_stations
             overview_labels = path_stations & (waypoint_stations | transfer_stations)
+        elif station_name_mode == "Transfer":
+            label_stations = waypoint_stations | state.selected_transfer_stations()
+            overview_labels = label_stations
         elif station_name_mode == "Points":
             label_stations = waypoint_stations
             overview_labels = waypoint_stations
