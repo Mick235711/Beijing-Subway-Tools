@@ -565,7 +565,7 @@ def to_transfer_graph(station: str, lines: list[Line]) -> list[list[tuple[str, s
 
 def path_from_pairs(
     graph: Graph, lines: dict[str, Line], pairs: list[tuple[str, str]], start_from: str,
-    *, is_circular: bool = False
+    *, is_circular: bool = False, edge_lines: dict[tuple[str, str], Line | None] | None = None
 ) -> tuple[int, Path, str]:
     """ Get a path from station pairs """
     next_station: dict[str, set[str]] = {}
@@ -587,6 +587,9 @@ def path_from_pairs(
         """ Update path stats """
         nonlocal dist, abstract_path
         edges = [edge for edge in graph[prev_station].items() if edge[0][0] == cur_station]
+        pair = (min(prev_station, cur_station), max(prev_station, cur_station))
+        if edge_lines is not None and pair in edge_lines:
+            edges = [edge for edge in edges if edge[0][1] is edge_lines[pair]]
         max_edge = max(edges, key=lambda edge: edge[1])
         dist += max_edge[1]
         abstract_path.append((prev_station, None if max_edge[0][1] is None else (

@@ -20,7 +20,9 @@ from src.city.city import City, get_all_cities, parse_station_lines
 from src.city.line import Line
 from src.common.common import parse_time, suffix_s
 from src.dist_graph.adaptor import copy_graph, remove_double_edge, get_dist_graph, to_trains, all_time_path, \
-    to_universe, path_from_pairs, to_line_graph, to_transfer_graph
+    to_universe, path_from_pairs
+from src.dist_graph.path_branches import LineChoices, best_path as best_branch_path, create_branches, \
+    edge_options, exclude_unavailable_edges, include_line, station_pair, transfer_patterns, union_paths
 from src.dist_graph.shortest_path import Graph, Path, shortest_path
 from src.routing.through_train import parse_through_train
 from src.routing.train import parse_all_trains
@@ -39,7 +41,7 @@ def simplify_graph(graph: Graph, start_station: str | None, end_station: str | N
     while len(queue) > 0:
         start, queue = queue[0], queue[1:]
         assert len(result[start]) == 1, (start, result)
-        other = list(result[start].keys())[0]
+        other = next(iter(result[start].keys()))
         remove_double_edge(result, start, other[0], other[1])
         if len(result[other[0]]) == 1 and other[0] not in [start_station, end_station]:
             queue.append(other[0])
@@ -171,7 +173,7 @@ def get_segments(
     else:
         index = 0
     stations = [s for s in stations if len(station_lines[s]) > 1 or s in virtual_dict]
-    if stations[0] != line.stations[index]:
+    if not stations or stations[0] != line.stations[index]:
         stations = [line.stations[index]] + stations
     if stations[-1] != line.stations[-1]:
         stations.append(line.stations[-1])
@@ -184,7 +186,8 @@ def get_segments(
 
 
 def filter_line_once(
-    bar: tqdm, paths: GraphSet, path_len: int, stations: list[str], segments: list[tuple[int, str, str]], line: Line
+    bar: tqdm, paths: GraphSet, path_len: int, stations: list[str], segments: list[tuple[int, str, str]], line: Line,
+    *, choices: LineChoices | None = None
 ) -> list[GraphSet]:
     """ Filter line such that it is included exactly once """
     bad_list: list[GraphSet] = []
@@ -193,6 +196,7 @@ def filter_line_once(
         bar.set_description(bar_desc)
         preserve_segments: list[list[tuple[str, str]]] = [line.two_station_intervals(start_station, end_station)]
         discard_segments: list[list[tuple[str, str]]] = []
+        alternate_segments: list[list[tuple[str, str]]] = []
         indexes = list(range(start + 1, len(stations) - (2 if line.loop and start == 1 else 1)))
         if line.loop:
             indexes += list(range(0, start - 2))
@@ -203,12 +207,35 @@ def filter_line_once(
                 line.two_station_intervals(stations[start - 1], start_station) +
                 line.two_station_intervals(start_station2, end_station2)
             )
-        bad_paths = paths.supergraphs(GraphSet(discard_segments)).non_supergraphs(GraphSet(preserve_segments))
+            if line.loop:
+                # The other connection depends on the selected second segment
+                alternate_segments.append(
+                    [] if end_station2 == stations[start - 1] else
+                    line.two_station_intervals(end_station2, stations[start - 1])
+                )
+
+        # A pattern requiring an interval assigned to another line is impossible
+        def owned(pattern: list[tuple[str, str]]) -> bool:
+            """ Check if a pattern is owned by this line """
+            return choices is None or all(
+                choices.get(station_pair(s1, s2), line) is line for s1, s2 in pattern
+            )
+        preserve_segments = [pattern for pattern in preserve_segments if owned(pattern)]
+
         if line.loop:
-            additional = paths.supergraphs(GraphSet([
-                line.two_station_intervals(stations[start + 1], stations[start - 1])
-            ]))
-            bad_paths = bad_paths - additional
+            # Assemble a predicate on the line's intervals first
+            disconnected_patterns = GraphSet()
+            for pattern, alternate in zip(discard_segments, alternate_segments):
+                if not owned(pattern):
+                    continue
+                disconnected = GraphSet({"include": pattern})
+                if owned(alternate):
+                    disconnected = disconnected.non_supergraphs(GraphSet([alternate]))
+                disconnected_patterns = disconnected_patterns | disconnected
+            bad_paths = (paths & disconnected_patterns).non_supergraphs(GraphSet(preserve_segments))
+        else:
+            discard_segments = [pattern for pattern in discard_segments if owned(pattern)]
+            bad_paths = paths.supergraphs(GraphSet(discard_segments)).non_supergraphs(GraphSet(preserve_segments))
         bad_len = bad_paths.len()
         percentage = bad_len / path_len * 100
         bar.update()
@@ -216,6 +243,27 @@ def filter_line_once(
         if bad_len != 0:
             bad_list.append(bad_paths)
     return bad_list
+
+
+def filter_lines_once(
+    paths: GraphSet, lines: dict[str, Line],
+    segments: list[tuple[str, list[str], list[tuple[int, str, str]]]], *, choices: LineChoices | None = None
+) -> GraphSet:
+    """ Apply the common filters once, or the affected filters within one assignment """
+    segments = [entry for entry in segments if entry[2]]
+    if not segments or not paths:
+        return paths
+    path_len = paths.len()
+    bad_list: list[GraphSet] = []
+    with tqdm(desc="Creating Filters", total=sum(len(x[2]) for x in segments)) as bar:
+        for line_name, stations, line_segments in segments:
+            bad_list += filter_line_once(
+                bar, paths, path_len, stations, line_segments, lines[line_name], choices=choices
+            )
+    print(f"Applying {len(bad_list)} filters...")
+    for bad_paths in tqdm(bad_list):
+        paths = paths - bad_paths
+    return paths
 
 
 def exclude_subgraphs(
@@ -228,7 +276,7 @@ def exclude_subgraphs(
         else:
             paths = paths.non_supergraphs(subgraph)
         new_len = paths.len()
-        percentage = new_len / path_len * 100
+        percentage = new_len / path_len * 100 if path_len else 0
         print(f"Filtering {name}... New length = {new_len} ({percentage:.2f}%)")
         path_len = new_len
     return path_len, paths
@@ -293,10 +341,14 @@ def find_longest(args: argparse.Namespace, *, existing_city: City | None = None)
     virtual_transfers = city.virtual_transfers if not args.exclude_virtual else {}
 
     if args.non_repeating:
-        graph = get_dist_graph(
+        universe_graph = get_dist_graph(
             city, include_lines=args.include_lines, include_circle=False, ignore_dists=args.ignore_dists
         )
-        GraphSet.set_universe(to_universe(graph))
+        graph = universe_graph if args.exclude_lines is None and not args.exclude_virtual else get_dist_graph(
+            city, include_lines=args.include_lines, exclude_lines=args.exclude_lines,
+            include_virtual=(not args.exclude_virtual), include_circle=False, ignore_dists=args.ignore_dists
+        )
+        GraphSet.set_universe(to_universe(universe_graph))
 
         print("Graph creation done. The calculation for set of all paths will now begin, please wait patiently...",
               flush=True, end="")
@@ -314,71 +366,76 @@ def find_longest(args: argparse.Namespace, *, existing_city: City | None = None)
             paths = GraphSet.paths(start[0], end[0])
         print(" Done!")
 
-        # Filter exclude_lines/stations/transfers & virtual transfer
+        # Exclude a station pair only when all its owners are unavailable
         path_len = paths.len()
         print("Original path length:", path_len)
-        if args.exclude_lines is not None:
-            exclude_lines = {x.strip() for x in args.exclude_lines.split(",")}
-            path_len, paths = exclude_subgraphs(path_len, paths, [
-                (lines[line_name].full_name(), GraphSet(to_line_graph(lines[line_name])))
-                for line_name in exclude_lines
-            ])
+        if args.exclude_lines is not None or args.exclude_virtual:
+            paths = exclude_unavailable_edges(paths, graph)
+            new_len = paths.len()
+            percentage = new_len / path_len * 100 if path_len else 0
+            print(f"Filtering excluded connections... New length = {new_len} ({percentage:.2f}%)")
+            path_len = new_len
         if args.exclude_stations is not None:
             exclude_stations = {x.strip() for x in args.exclude_stations.split(",")}
             path_len, paths = exclude_subgraphs(path_len, paths, [
                 (city.station_full_name(station), station) for station in exclude_stations
             ])
-        if args.exclude_transfers is not None:
-            exclude_stations = {x.strip() for x in args.exclude_transfers.split(",")}
+        options = edge_options(graph)
+        ambiguous = {edge for edge, owners in options.items() if len(owners) > 1 and paths.including(edge)}
+        affected_lines = {line.name for edge in ambiguous for line in options[edge] if line is not None}
+        excluded_transfers = set() if args.exclude_transfers is None else {
+            x.strip() for x in args.exclude_transfers.split(",")
+        }
+        dependent_transfers = {station for station in excluded_transfers if any(station in edge for edge in ambiguous)}
+        if excluded_transfers - dependent_transfers:
             path_len, paths = exclude_subgraphs(path_len, paths, [
                 (city.station_full_name(station) + " transfers",
-                 GraphSet(to_transfer_graph(station, list(city.station_lines[station]))))
-                for station in exclude_stations
+                 GraphSet(transfer_patterns(station, graph, {})))
+                for station in sorted(excluded_transfers - dependent_transfers)
             ])
-        if args.exclude_virtual:
-            virtual_graph = GraphSet([[(s1, s2)] for s1, s2 in city.virtual_transfers.keys()])
-            paths = paths.non_supergraphs(virtual_graph)
-            new_len = paths.len()
-            percentage = new_len / path_len * 100
-            print(f"Filtering virtual transfers... New length = {new_len} ({percentage:.2f}%)")
-            path_len = new_len
-            
+
         lines = {k: v for k, v in lines.items() if k in train_dict.keys()}
+        segment_list: list[tuple[str, list[str], list[tuple[int, str, str]]]] = []
         if args.line_requirements in ["each_once", "most_once"]:
             station_lines = parse_station_lines(lines)
             virtual_dict = {} if args.exclude_virtual else get_virtual_dict(city, lines)
-            bad_list: list[GraphSet] = []
             print("Creating line-based filters...")
-            segment_list: list[tuple[str, list[str], list[tuple[int, str, str]]]] = []
             for line_name in sorted(lines.keys(), key=lambda x: lines[x].index):
                 segment_list.append((line_name,) + get_segments(station_lines, virtual_dict, lines[line_name]))
-            with tqdm(desc="Creating Filters", total=sum(len(x[2]) for x in segment_list)) as bar:
-                for line_name, stations, segments in segment_list:
-                    bad_list += filter_line_once(bar, paths, path_len, stations, segments, lines[line_name])
-            print(f"Applying {len(bad_list)} filters...")
-            for bad_paths in tqdm(bad_list):
-                paths = paths - bad_paths
-            new_len = paths.len()
-            percentage = new_len / path_len * 100
-            print(f"After filtering, path length is {new_len} ({percentage:.2f}%)")
-            path_len = new_len
+            paths = filter_lines_once(paths, lines, [s for s in segment_list if s[0] not in affected_lines])
+
+        branches = create_branches(
+            paths, graph, mode=args.path_mode,
+            line_sensitive=(args.line_requirements != "none" or bool(dependent_transfers))
+        )
+        dependent_segments = [s for s in segment_list if s[0] in affected_lines]
+        if len(branches) > 1:
+            print("Resolving parallel lines in " + suffix_s("symbolic assignment", len(branches)) + "...")
+        for branch in branches:
+            for station in sorted(dependent_transfers):
+                branch.paths = branch.paths.non_supergraphs(GraphSet(transfer_patterns(station, graph, branch.choices)))
+            branch.paths = filter_lines_once(branch.paths, lines, dependent_segments, choices=branch.choices)
+        branches = [branch for branch in branches if branch.paths]
+        new_len = union_paths(branches).len()
+        percentage = new_len / path_len * 100 if path_len else 0
+        print(f"After filtering, path length is {new_len} ({percentage:.2f}%)")
+        path_len = new_len
         if args.line_requirements not in ["none", "most_once"]:
             for line_name, line in sorted(lines.items(), key=lambda x: x[1].index):
-                line_graph = GraphSet(to_line_graph(line))
-                new_paths = paths.supergraphs(line_graph)
-                new_len = new_paths.len()
-                if new_len == 0:
+                new_branches = include_line(branches, line)
+                if not new_branches:
                     print(f"Including {line.full_name()}... Empty! Skipping.")
                     continue
+                new_len = union_paths(new_branches).len()
                 percentage = new_len / path_len * 100
                 print(f"Including {line.full_name()}... New length = {new_len} ({percentage:.2f}%)")
-                paths = new_paths
+                branches = new_branches
                 path_len = new_len
 
         print("Calculating " + (
             "longest" if args.path_mode == "max" else "shortest"
         ) + " path from all " + suffix_s("path", path_len) + "...", end="", flush=True)
-        best_path = next(paths.max_iter()) if args.path_mode == "max" else next(paths.min_iter())
+        best_path, choices = best_branch_path(branches, graph, mode=args.path_mode)
         print(" Done!")
         all_stations = {x[0] for x in best_path} | {x[1] for x in best_path}
         if args.all:
@@ -388,7 +445,7 @@ def find_longest(args: argparse.Namespace, *, existing_city: City | None = None)
         else:
             start_from = next(iter(all_stations)) if start is None else start[0]
         dist, route, end_station = path_from_pairs(
-            graph, lines, best_path, start_from=start_from, is_circular=args.circuit
+            graph, lines, best_path, start_from=start_from, is_circular=args.circuit, edge_lines=choices
         )
     else:
         if vars(args).get("line_requirements", "none") != "none":

@@ -1102,7 +1102,9 @@ Notice that duplicate nodes are allowed.
   - You can use the environmental variable `OMP_NUM_THREADS` to control the number of CPU cores to be utilized when calculating paths.
     - Large RAM consumption may appear when using more threads.
   - **NOTE: This may require several minutes to compute. Using `-n` with `-a` together is untested and may need several hours to finish computing. **
-- `--line-requirements` can be used to specify requirements to lines in the resulting path. `each` mean that each eligible line must be tranversed at least once, `each_once` means exactly once, and `most_one` means at most once.
+- `--line-requirements` can be used to specify requirements to lines in the resulting path. `each` means that each eligible line must be traversed at least once, `each_once` means one continuous section per line, and `most_once` means at most one continuous section per line.
+  - In non-repeating mode, parallel connections between the same stations retain distinct line choices.
+  - With `--line-requirements none` and no assignment-dependent transfer exclusions, no branching is needed: `--path-mode min` uses the shortest available parallel connection, and `max` uses the longest.
   - **NOTE: `each_lines` may require several hours to compute for complex networks.**
 - `--path-mode` can specify whether you want the longest or shortest line. (Default is longest)
 - `--exclude-stations` can specify a comma-separated list of stations to not pass through; `--exclude-transfers` have the same format but only forbid transfer at these stations, not passing through.
