@@ -7,7 +7,7 @@
 import argparse
 import sys
 from collections.abc import Generator
-from datetime import time
+from datetime import date, time
 
 import networkx as nx
 from graphillion import GraphSet  # type: ignore
@@ -15,10 +15,10 @@ from tqdm import tqdm
 
 from src.bfs.avg_shortest_time import shortest_path_args
 from src.bfs.shortest_path import ask_for_shortest_path, ask_for_shortest_time, display_info_min
-from src.city.ask_for_city import ask_for_city, ask_for_date, ask_for_time, ask_for_station
-from src.city.city import City, parse_station_lines
+from src.city.ask_for_city import ask_for_city, ask_for_date, ask_for_time, ask_for_station, SERVICE_DAY_BOUNDARY
+from src.city.city import City, get_all_cities, parse_station_lines
 from src.city.line import Line
-from src.common.common import suffix_s
+from src.common.common import parse_time, suffix_s
 from src.dist_graph.adaptor import copy_graph, remove_double_edge, get_dist_graph, to_trains, all_time_path, \
     to_universe, path_from_pairs, to_line_graph, to_transfer_graph
 from src.dist_graph.shortest_path import Graph, Path, shortest_path
@@ -238,7 +238,30 @@ def find_longest(args: argparse.Namespace, *, existing_city: City | None = None)
     """ Longest-path algorithm """
     start: tuple[str, set[Line]] | None = None
     end: tuple[str, set[Line]] | None = None
-    if args.all or args.circuit:
+    if getattr(args, "batch_city", None) is not None:
+        cities = get_all_cities()
+        if args.batch_city not in cities:
+            raise ValueError(f"Unknown city: {args.batch_city}")
+        city = cities[args.batch_city]
+        lines = city.lines
+        for station in (args.batch_start, args.batch_end):
+            if station not in city.station_lines:
+                raise ValueError(f"Unknown station in {args.batch_city}: {station}")
+        if args.batch_start == args.batch_end:
+            raise ValueError("Start and end stations must differ")
+        start = (args.batch_start, city.station_lines[args.batch_start])
+        end = (args.batch_end, city.station_lines[args.batch_end])
+        train_dict = parse_all_trains(
+            list(lines.values()), include_lines=args.include_lines, exclude_lines=args.exclude_lines
+        )
+        _, through_dict = parse_through_train(train_dict, city.through_specs)
+        start_date = args.batch_date
+        if args.batch_time == "minmax":
+            start_time, start_day = time.max, True
+        else:
+            start_time, start_day = parse_time(args.batch_time)
+            start_day = start_day or start_time < SERVICE_DAY_BOUNDARY
+    elif args.all or args.circuit:
         city = existing_city or ask_for_city()
         lines = city.lines
         train_dict = parse_all_trains(
@@ -449,7 +472,25 @@ def main() -> None:
     """ Main function """
     parser = argparse.ArgumentParser()
     longest_args(parser)
+    parser.add_argument("--city", dest="batch_city", help="City name for non-interactive start/end mode")
+    parser.add_argument("--start", dest="batch_start", help="Exact starting station name")
+    parser.add_argument("--end", dest="batch_end", help="Exact ending station name")
+    parser.add_argument("--date", dest="batch_date", type=date.fromisoformat, help="Travel date (YYYY-MM-DD)")
+    parser.add_argument("--time", dest="batch_time", default="minmax", help="Travel time (HH:MM), or minmax (default)")
     args = parser.parse_args()
+    batch_values = (args.batch_city, args.batch_start, args.batch_end, args.batch_date)
+    if any(value is not None for value in batch_values):
+        if not all(value is not None for value in batch_values):
+            parser.error("--city, --start, --end and --date must be supplied together")
+        if args.all or args.circuit:
+            parser.error("--city/--start/--end/--date cannot be used with --all or --circuit")
+        if args.batch_time != "minmax":
+            try:
+                parse_time(args.batch_time)
+            except ValueError as exc:
+                parser.error(str(exc))
+    elif args.batch_time != "minmax":
+        parser.error("--time requires --city, --start, --end and --date")
     find_longest(args)
 
 

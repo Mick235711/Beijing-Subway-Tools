@@ -1060,8 +1060,9 @@ Minimum time path:
 # [`dist_graph/`](/src/dist_graph): Algorithms on the pure-distance graphs
 ### [`longest_path.py`](/src/dist_graph/longest_path.py): Find the longest path in a network
 ```
-usage: longest_path.py [-h] [-n] [-i INCLUDE_LINES | -x EXCLUDE_LINES] [--exclude-virtual] [--exclude-edge] [-a | -c] [--ignore-dists] [--line-requirements {none,each,each_once,most_once}] [--path-mode {min,max}]
-                       [--exclude-next-day] [--exclude-stations EXCLUDE_STATIONS] [--exclude-transfers EXCLUDE_TRANSFERS]
+usage: longest_path.py [-h] [-n] [-i INCLUDE_LINES | -x EXCLUDE_LINES] [--exclude-virtual] [--exclude-edge] [-a | -c] [--ignore-dists] [--line-requirements {none,each,each_once,most_once}]
+                       [--path-mode {min,max}] [--exclude-next-day] [--exclude-stations EXCLUDE_STATIONS] [--exclude-transfers EXCLUDE_TRANSFERS] [--city BATCH_CITY] [--start BATCH_START]
+                       [--end BATCH_END] [--date BATCH_DATE] [--time BATCH_TIME]
 
 options:
   -h, --help            show this help message and exit
@@ -1084,6 +1085,11 @@ options:
                         Don't allow path with these stations
   --exclude-transfers EXCLUDE_TRANSFERS
                         Don't allow transfer in these stations
+  --city BATCH_CITY     City name for non-interactive start/end mode
+  --start BATCH_START   Exact starting station name
+  --end BATCH_END       Exact ending station name
+  --date BATCH_DATE     Travel date (YYYY-MM-DD)
+  --time BATCH_TIME     Travel time (HH:MM), or minmax (default)
 ```
 
 Show the longest possible path in the network (i.e., the longest path that does not have duplicate edges).
@@ -1100,7 +1106,8 @@ Notice that duplicate nodes are allowed.
   - **NOTE: `each_lines` may require several hours to compute for complex networks.**
 - `--path-mode` can specify whether you want the longest or shortest line. (Default is longest)
 - `--exclude-stations` can specify a comma-separated list of stations to not pass through; `--exclude-transfers` have the same format but only forbid transfer at these stations, not passing through.
-- Both of the last two arguments is only useful when `-n` is specified; they are ignored otherwise.
+- Both of the `--exclude-*` arguments is only useful when `-n` is specified; they are ignored otherwise.
+- For non-interactive batch mode (try adapting [Slurm script](/scripts/longest_path.slurm)), you can specify the city, starting station, ending station, date, and time with `--city`, `--start`, `--end`, `--date`, and `--time` respectively. If any of these are specified, all of them need to be specified.
 
 Example Usage:
 <pre>
