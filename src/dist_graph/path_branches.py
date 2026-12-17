@@ -108,13 +108,18 @@ def best_path(
 ) -> tuple[list[StationPair], LineChoices]:
     """ Extract at most one optimum per branch, never enumerate its candidate set """
     options = edge_options(graph)
+    universe_edges = [(edge[0], edge[1]) for edge in GraphSet.universe()]
     best: tuple[int, list[StationPair], LineChoices] | None = None
     for branch in branches:
         if not branch.paths:
             continue
         weights = {edge: owners[branch.choices[edge]] if edge in branch.choices else next(iter(owners.values()))
                    for edge, owners in options.items()}
-        iterator = branch.paths.min_iter(weights) if mode == "min" else branch.paths.max_iter(weights)
+        iterator_weights = {
+            (start, end): weights[station_pair(start, end)] for start, end in universe_edges
+            if station_pair(start, end) in weights
+        }
+        iterator = branch.paths.min_iter(iterator_weights) if mode == "min" else branch.paths.max_iter(iterator_weights)
         pairs = next(iterator)
         distance = sum(weights[station_pair(start, end)] for start, end in pairs)
         if best is None or (distance < best[0] if mode == "min" else distance > best[0]):

@@ -6,6 +6,7 @@
 # Libraries
 import argparse
 import sys
+from collections import Counter
 from collections.abc import Generator
 from datetime import date, time
 
@@ -163,7 +164,8 @@ def get_longest_route(
 
 
 def get_segments(
-    station_lines: dict[str, set[Line]], virtual_dict: dict[str, dict[str, set[Line]]], line: Line
+    station_lines: dict[str, set[Line]], virtual_dict: dict[str, dict[str, set[Line]]], line: Line,
+    *, endpoints: set[str] | None = None, leaf_stations: set[str] | None = None
 ) -> tuple[list[str], list[tuple[int, str, str]]]:
     """ Filter line such that it is included exactly once """
     stations = line.stations[:]
@@ -172,15 +174,24 @@ def get_segments(
         stations = stations[index:]
     else:
         index = 0
-    stations = [s for s in stations if len(station_lines[s]) > 1 or s in virtual_dict]
+    stations = [s for s in stations if len(station_lines[s]) > 1 or s in virtual_dict or
+                (endpoints is not None and s in endpoints)]
     if not stations or stations[0] != line.stations[index]:
         stations = [line.stations[index]] + stations
     if stations[-1] != line.stations[-1]:
         stations.append(line.stations[-1])
     if line.loop:
         stations.append(stations[0])
+
     result: list[tuple[int, str, str]] = []
+    unused_leaves = (leaf_stations or set()) - endpoints if endpoints is not None else set()
     for start in range(1, len(stations) - (1 if line.loop else 2)):
+        # A leaf that is not a path endpoint has degree zero in every candidate, so the required segment is impossible
+        if not line.loop and (
+            (start == 1 and stations[0] in unused_leaves) or
+            (start == len(stations) - 3 and stations[-1] in unused_leaves)
+        ):
+            continue
         result.append((start, stations[start], stations[start + 1]))
     return stations, result
 
@@ -399,9 +410,14 @@ def find_longest(args: argparse.Namespace, *, existing_city: City | None = None)
         if args.line_requirements in ["each_once", "most_once"]:
             station_lines = parse_station_lines(lines)
             virtual_dict = {} if args.exclude_virtual else get_virtual_dict(city, lines)
+            endpoints = {start[0], end[0]} if not args.circuit and start is not None and end is not None else set()
+            degrees = Counter(station for edge in options for station in edge)
+            leaf_stations = {station for station, degree in degrees.items() if degree == 1}
             print("Creating line-based filters...")
             for line_name in sorted(lines.keys(), key=lambda x: lines[x].index):
-                segment_list.append((line_name,) + get_segments(station_lines, virtual_dict, lines[line_name]))
+                segment_list.append((line_name,) + get_segments(
+                    station_lines, virtual_dict, lines[line_name], endpoints=endpoints, leaf_stations=leaf_stations
+                ))
             paths = filter_lines_once(paths, lines, [s for s in segment_list if s[0] not in affected_lines])
 
         branches = create_branches(
