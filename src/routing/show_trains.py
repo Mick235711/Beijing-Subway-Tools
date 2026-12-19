@@ -4,7 +4,6 @@
 """ Print trains obtained from any city's timetable """
 
 # Libraries
-import argparse
 import sys
 from collections.abc import Sequence
 

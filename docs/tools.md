@@ -3520,6 +3520,23 @@ options:
 
 # Auxiliary Scripts
 
+### [`scripts/adjust_train.py`](/scripts/adjust_train.py): Change a train's routes
+
+```sh
+python3 scripts/adjust_train.py [-l LEVEL] [-b BREAK_ENTRIES]
+```
+
+Select a train as in [`show_trains.py`](#show_trainspy-show-all-trains-calculated-in-a-line).
+After its details are printed, select one or more existing routes.
+For a through train, select routes separately for each line segment.
+
+The script replaces the train's routes in its station timetable entries, including entries at passing stations,
+removes entries outside the new route combination, and recalculates the timetable filters.
+It does not add entries at newly covered stations, since their times are unknown.
+It writes the affected line files and creates a backup of each.
+`-l` sets the indentation level (default 0); `-b` sets the schedule entry break threshold (default 15),
+as in [`fill_timetable.py`](#fill_timetablepy-fill-in-new-timetable-in-batch).
+
 ### [`scripts/beijing/parse_timetable.py`](/scripts/beijing/parse_timetable.py): Extract timetable numbers from an Beijing Subway timetable image
 
 ```sh

@@ -297,9 +297,13 @@ def to_json_format(
     # try to take a break every few entries
     res += f"{start}schedule: [\n"
     trains = timetable.trains_sorted()
-    for first_train, delta in divide_schedule(trains, break_entries):
-        res += f'{start}    {{first_train: "{get_time_str(first_train)}", delta: {delta}}},\n'
-    res = res[:-2] + "\n"  # remove trailing comma
+    if len(trains) == 1:
+        res += f'{start}    {{trains: ["{get_time_str(trains[0].leaving_time, trains[0].next_day)}"]}},\n'
+    else:
+        for first_train, delta in divide_schedule(trains, break_entries):
+            res += f'{start}    {{first_train: "{get_time_str(first_train)}", delta: {delta}}},\n'
+    if trains:
+        res = res[:-2] + "\n"  # remove trailing comma
 
     # filters part
     res += f"{start}],\n{start}filters: [\n"

@@ -203,23 +203,30 @@ def main() -> None:
     line = ask_for_line(city)
     direction = ask_for_direction(line)
     date_group = ask_for_date_group(line)
-    stations = line.direction_stations(direction)
     timetables = input_timetables(line, direction, date_group, level=args.level, break_entries=args.break_entries)
+    write_timetables(line, direction, date_group, timetables, level=args.level, break_entries=args.break_entries)
 
+
+def write_timetables(
+    line: Line, direction: str, date_group: DateGroup, timetables: dict[str, Timetable],
+    *, level: int = 0, break_entries: int = 15
+) -> None:
+    """ Write station timetables to the line file, preserving other content. """
+    stations = line.direction_stations(direction)
     print("Writing " + suffix_s("timetable", len(timetables)) + "...")
     with open(line.line_file) as fp:
         orig_content = fp.read()
     backup = line.line_file + ".bak"
     with open(backup, "w") as fp:
         fp.write(orig_content.strip() + "\n")
-    start = " " * (args.level * 4)
+    start = " " * (level * 4)
     for station in stations:
         if station not in timetables:
             continue
 
         # Find the corresponding entry
         timetable_json = to_json_format(
-            timetables[station], level=(args.level + 3), break_entries=args.break_entries, with_date_group=date_group.name
+            timetables[station], level=(level + 3), break_entries=break_entries, with_date_group=date_group.name
         ).lstrip()
         timetable_index, timetable_close = find_timetable_object(orig_content)
         station_index = orig_content.find(f"\"{station}\":", timetable_index, timetable_close)
