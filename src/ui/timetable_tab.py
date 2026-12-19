@@ -11,7 +11,6 @@ from functools import partial
 from typing import TypeVar
 
 from nicegui import background_tasks, binding, run, ui
-from nicegui.elements.label import Label
 
 from src.city.city import City
 from src.city.line import Line
@@ -25,9 +24,10 @@ from src.ui.common import get_date_input, get_time_input, get_default_station, g
 from src.ui.drawers import get_line_badge, get_line_direction_repr, get_station_badge, refresh_train_drawer, \
     get_train_repr, get_train_type, get_badge
 from src.ui.info_tab import InfoData
-from src.ui.timetable_styles import StyleBase, assign_styles, apply_style, apply_formatting, replace_one_text, \
-    FilledSquare, FilledCircle, BorderSquare, BorderCircle, SuperText, FormattedText, Colored, \
-    BOX_HEIGHT, TITLE_HEIGHT, SINGLE_TEXTS, StyleMode, TimetableMode, FilterMode
+from src.ui.timetable.rendering import HourRow, render_token
+from src.ui.timetable.style_editor import open_style_editor
+from src.ui.timetable.styles import RouteKey, ResolvedStyle, StyleMode, FilterMode, \
+    TimetablePresentation, css_color, format_time, route_key, table_css
 from src.ui.upcoming_departures import TrainDict, UpcomingDeparture, build_upcoming_board, countdown_label, \
     get_upcoming_filter_departures
 
@@ -89,6 +89,7 @@ class TrainFilterState:
     RANGE_NAMES = ("departure", "start", "end", "duration")
 
     def __init__(self, items: Iterable[FilterTrain]) -> None:
+        """ Constructor """
         self.active_menu: FilterMode = "route"
         self.route_defs: dict[tuple[str, str], TrainRoute] = {}
         self.route_options: set[tuple[str, str]] = set()
@@ -229,6 +230,7 @@ def get_train_dict(lines: Iterable[Line], cur_date: date) -> TrainDict:
 def timetable_tab(city: City, data: TimetableData) -> None:
     """ Timetable tab for the main page """
     rendered_mode: str | None = None
+    presentations: dict[tuple[str, str, str | None], TimetablePresentation] = {}
     adjacent_train_cache: dict[tuple[str, date, tuple[str, ...]], TrainDict] = {}
     upcoming_filter_states: dict[tuple[str, str | None], TrainFilterState] = {}
     upcoming_time: TimeSpec = (datetime.now().time().replace(second=0, microsecond=0), False)
@@ -296,6 +298,9 @@ def timetable_tab(city: City, data: TimetableData) -> None:
                     for train_list in data.train_dict.values() for train in train_list
                 ))
                 upcoming_controls.set_visibility(is_upcoming)
+                layout_controls.set_visibility(not is_upcoming)
+                wrap_switch.set_visibility(display_mode != "list")
+                stacked_switch.set_visibility(display_mode != "combined")
 
                 new_rendered_mode = "upcoming" if is_upcoming else "timetable"
                 if rendered_mode != new_rendered_mode:
@@ -314,7 +319,8 @@ def timetable_tab(city: City, data: TimetableData) -> None:
                             timetables(
                                 city, station_lines=data.info_data.station_lines, station=data.station,
                                 start_date=data.cur_date, train_dict=data.train_dict, through_dict=data.through_dict,
-                                hour_display=display_mode, show_skipped=skipped_switch.value
+                                hour_display=display_mode, show_skipped=skipped_switch.value,
+                                presentations=presentations, stacked=stacked_switch.value, wrap=wrap_switch.value
                             )
                 elif is_upcoming:
                     await upcoming_board.refresh(
@@ -328,7 +334,8 @@ def timetable_tab(city: City, data: TimetableData) -> None:
                     await timetables.refresh(
                         city, station_lines=data.info_data.station_lines, station=data.station,
                         start_date=data.cur_date, train_dict=data.train_dict, through_dict=data.through_dict,
-                        hour_display=display_mode, show_skipped=skipped_switch.value
+                        hour_display=display_mode, show_skipped=skipped_switch.value,
+                        presentations=presentations, stacked=stacked_switch.value, wrap=wrap_switch.value
                     )
             finally:
                 loading.set_visibility(False)
@@ -415,10 +422,14 @@ def timetable_tab(city: City, data: TimetableData) -> None:
         upcoming_filter_states.clear()
         on_any_change()
 
-    with ui.row().classes("items-center justify-between"):
+    with ui.row().classes("items-center gap-4"):
         ui.label("Hour display mode: ")
-        display_toggle = ui.toggle(["Prefix", "Title", "List", "Combined", "Upcoming"],
-                                   value="Prefix", on_change=on_display_change)
+        display_toggle = ui.toggle(
+            ["Prefix", "Title", "List", "Combined", "Upcoming"], value="Prefix", on_change=on_display_change
+        )
+        with ui.row().classes("items-center gap-4") as layout_controls:
+            wrap_switch = ui.switch("Wrap crowded hours", on_change=on_any_change)
+            stacked_switch = ui.switch("Stack directions at full width", on_change=on_any_change)
         skipped_switch = ui.switch("Show skipping trains", on_change=on_any_change)
 
     def on_upcoming_time_change(new_time: TimeSpec) -> None:
@@ -631,8 +642,8 @@ def _render_upcoming_board_table(
     """ Render one flat Upcoming board, optionally filtered within an expansion card """
     departure_filter: Callable[[UpcomingDeparture], bool] | None = None
     if filter_state is not None and filter_state.is_dirty():
-        departure_filter = lambda departure: filter_state.matches(get_filter_train(
-            departure.train, station, is_through=departure.is_through
+        departure_filter = lambda dep: filter_state.matches(get_filter_train(
+            dep.train, station, is_through=dep.is_through
         ))
     board = build_upcoming_board(
         station, selected_date, current_time, train_dict, previous_train_dict, next_train_dict,
@@ -732,6 +743,7 @@ def upcoming_board(
 
         @ui.refreshable
         def body() -> None:
+            """ Render the current card's filtered Upcoming board """
             _render_upcoming_board_table(
                 city, station_lines=station_lines, station=station, selected_date=selected_date,
                 current_time=current_time, line_name=line.name, direction=direction,
@@ -813,54 +825,26 @@ def get_train_list(
 
 def timetable_expansion(
     city: City, line: Line, direction: str | None, station: str, start_date: date,
-    *, train_dict: dict[tuple[str, str], list[Train]], through_dict: dict[ThroughSpec, list[ThroughTrain]],
-    hour_display: StyleMode, show_skipped: bool = False, filter_active: bool = False
+    *, train_dict: TrainDict, through_dict: dict[ThroughSpec, list[ThroughTrain]],
+    hour_display: StyleMode, presentation: TimetablePresentation,
+    edit: Callable[[str | RouteKey, str | None], None], full_train_dict: TrainDict,
+    wrap: bool = False, show_skipped: bool = False, filter_active: bool = False
 ) -> None:
-    """ Expansion part of the timetable """
+    """ Render with card-owned formatting, independent of the filtered train set """
     train_list = get_train_list(line, direction, station, train_dict, show_skipped=show_skipped)
-    if len(train_list) == 0:
+    if not train_list:
         with ui.row().classes("w-full items-center justify-center gap-2 q-pa-md text-blue-grey-7"):
             ui.icon("filter_alt_off" if filter_active else "event_busy")
-            ui.label(
-                "No trains match the current filters" if filter_active else "No trains are available"
-            )
+            ui.label("No trains match the current filters" if filter_active else "No trains are available")
         return
-    full_list = get_train_list(line, direction, None, train_dict, show_skipped=show_skipped)
-
-    # Assign styles to each route
-    hour_dict, routes = group_trains(station, train_list)
-    styles: dict[TrainRoute | None, StyleBase] = {}
-    for route, style in assign_styles(routes, train_list).items():
-        styles[route] = style
-    train_id_dict = get_train_id(full_list)
-
-    if hour_display in ["prefix", "combined"]:
-        hour_labels, minute_labels, hour_style = single_prefix_timetable(
-            city, line, station, start_date, hour_dict, styles, train_id_dict,
-            hour_display=hour_display
-        )
-    elif hour_display in ["title", "list"]:
-        assert direction is not None, (line, direction, station)
-        hour_labels, minute_labels, hour_style = single_title_timetable(
-            city, station, start_date, hour_dict, styles, train_id_dict, through_dict,
-            hour_display=hour_display
-        )
-    else:
-        assert False, hour_display
-    styles[None] = hour_style
-
-    def append_styles(
-        key: tuple[TrainRoute | None, StyleBase] | None = None
-    ) -> tuple[dict[TrainRoute | None, StyleBase], StyleBase]:
-        """ Append to styles """
-        if key is not None:
-            styles[key[0]] = key[1]
-        return styles, hour_style
-
-    show_legend(line, station, hour_display, append_styles, hour_labels, minute_labels)
-    for _, label in hour_labels:
-        with label:
-            show_legend_menu(hour_labels, label, append_styles, station, hour_display)
+    full_list = get_train_list(line, direction, None, full_train_dict, show_skipped=True)
+    train_ids = get_train_id(full_list)
+    hour_dict, _ = group_trains(station, train_list)
+    render_traditional_table(
+        city, line, station, start_date, hour_dict, presentation, train_ids, through_dict,
+        mode=hour_display, wrap=wrap, edit=edit
+    )
+    show_format_legend(line, train_list, presentation, hour_display, edit)
 
 
 def show_line_direction(line: Line, direction: str) -> None:
@@ -875,15 +859,61 @@ def show_line_direction(line: Line, direction: str) -> None:
 def timetables(
     city: City, *, station_lines: dict[str, set[Line]], station: str, start_date: date,
     train_dict: dict[tuple[str, str], list[Train]], through_dict: dict[ThroughSpec, list[ThroughTrain]],
-    hour_display: StyleMode = "prefix", show_skipped: bool = False
+    hour_display: StyleMode = "prefix", show_skipped: bool = False,
+    presentations: dict[tuple[str, str, str | None], TimetablePresentation] | None = None,
+    stacked: bool = False, wrap: bool = False
 ) -> None:
     """ Display the timetables """
     if station not in station_lines:
         return
     lines = sorted(station_lines[station], key=lambda l: l.index)
+    if presentations is None:
+        presentations = {}
+    cache = presentations
+
+    def direction_presentation(line: Line, direction: str) -> TimetablePresentation:
+        """ Get persistent formatting for one unfiltered direction """
+        key = (station, line.name, direction)
+        all_trains = get_train_list(line, direction, station, train_dict, show_skipped=True)
+        if key not in cache:
+            cache[key] = TimetablePresentation()
+            cache[key].regenerate(all_trains)
+        else:
+            generated = TimetablePresentation()
+            known = {
+                route_key(r) for t in all_trains for r in t.routes
+                if r != line.direction_base_route[t.direction]
+            }
+            if known - cache[key].routes.keys():
+                generated.regenerate(all_trains)
+                for new_key in generated.priority:
+                    if new_key not in cache[key].routes:
+                        cache[key].routes[new_key] = generated.routes[new_key]
+                        cache[key].priority.append(new_key)
+        return cache[key]
 
     def render_card(line: Line, direction: str | None) -> None:
         """ Render one existing timetable card with composed, card-local filtering """
+        direction_states = {
+            d: direction_presentation(line, d)
+            for d in line.directions if direction is None or d == direction
+        }
+        if direction is None:
+            combined_key = (station, line.name, None)
+            if combined_key not in cache:
+                cache[combined_key] = TimetablePresentation()
+            presentation = cache[combined_key]
+            presentation.direction_minutes = {d: state.minutes for d, state in direction_states.items()}
+            presentation.routes = {k: v for state in direction_states.values() for k, v in state.routes.items()}
+            presentation.priority = [k for k in presentation.priority if k in presentation.routes]
+            presentation.priority.extend(
+                k for state in direction_states.values() for k in state.priority
+                if k not in presentation.priority
+            )
+        else:
+            presentation = direction_states[direction]
+        all_trains = get_train_list(line, direction, station, train_dict, show_skipped=True)
+        route_defs = {route_key(r): r for t in all_trains for r in t.routes}
         train_list = get_train_list(line, direction, station, train_dict, show_skipped=show_skipped)
         filter_items = [
             get_filter_train(
@@ -911,11 +941,41 @@ def timetables(
             """ Refresh only this card body after a filter-state mutation """
             inner.refresh(train_dict=filtered_train_dict(), filter_active=state.is_dirty())
 
-        with ui.expansion(value=True).classes("w-full" if direction is None else "w-[48%]") as expansion:
+        def edit(target: str | RouteKey = "minutes", edit_direction: str | None = None) -> None:
+            """ Open a draft editor for the selected card target """
+            editor_direction = edit_direction or (target[0] if isinstance(target, tuple) else direction) or line.base_direction()
+            source = direction_states[editor_direction]
+            editable = TimetablePresentation(
+                minutes=source.minutes, hours=presentation.hours, table=presentation.table,
+                routes=source.routes, priority=source.priority
+            )
+
+            def applied() -> None:
+                """ Synchronize direction styles and refresh the edited card """
+                source.minutes = editable.minutes
+                source.routes = editable.routes
+                source.priority = editable.priority
+                presentation.hours = editable.hours
+                presentation.table = editable.table
+                if direction is None:
+                    presentation.routes = {k: v for state in direction_states.values() for k, v in state.routes.items()}
+                    presentation.priority = [k for state in direction_states.values() for k in state.priority]
+                    presentation.direction_minutes = {d: state.minutes for d, state in direction_states.items()}
+                refresh_inner()
+            open_style_editor(
+                editable, [train for train in all_trains if train.direction == editor_direction], route_defs,
+                lambda route: get_route_repr(line, route, show_name=False), applied,
+                visible_trains=[
+                    train for train in train_list
+                    if train.direction == editor_direction and state.matches(items_by_train[id(train)])
+                ], mode=hour_display, line=line, direction=editor_direction, initial=target
+            )
+
+        with ui.expansion(value=True).classes("w-full" if direction is None or stacked else "w-[48%]") as expansion:
             inner(
-                city, line, direction, station, start_date,
-                train_dict=train_dict, through_dict=through_dict,
-                hour_display=hour_display, show_skipped=show_skipped, filter_active=False
+                city, line, direction, station, start_date, train_dict=train_dict, through_dict=through_dict,
+                full_train_dict=train_dict, hour_display=hour_display, show_skipped=show_skipped,
+                presentation=presentation, wrap=wrap, edit=edit
             )
         with expansion.add_slot("header"):
             with ui.row().classes("w-full items-center justify-between no-wrap gap-1"):
@@ -925,7 +985,22 @@ def timetables(
                         get_line_direction_repr(line)
                 else:
                     show_line_direction(line, direction)
-                show_filter_menu(state, line, direction, refresh_inner)
+                with ui.row().classes("items-center no-wrap gap-0"):
+                    if direction is None:
+                        with ui.button(icon="palette").props(
+                            'flat round dense aria-label="Format timetable"'
+                        ).tooltip("Format timetable").on("click.stop", js_handler="() => {}"):
+                            with ui.menu():
+                                for d in sorted(line.directions, key=lambda value: value != line.base_direction()):
+                                    with ui.menu_item(on_click=lambda value=d: edit(edit_direction=value)):
+                                        with ui.row().classes("items-center gap-2"):
+                                            ui.label(d)
+                                            get_line_direction_repr(line, d, add_click=False)
+                    else:
+                        ui.button(icon="palette").props(
+                            'flat round dense aria-label="Format timetable"'
+                        ).tooltip("Format timetable").on("click.stop", lambda: edit())
+                    show_filter_menu(state, line, direction, refresh_inner)
 
     first = True
     with ui.column().classes("gap-y-4 w-full"):
@@ -939,7 +1014,9 @@ def timetables(
                 render_card(line, None)
                 continue
 
-            with ui.row().classes("w-full items-start justify-between"):
+            with ui.element("div").classes(
+                "flex flex-col w-full gap-4" if stacked else "flex flex-wrap w-full items-start justify-between gap-y-4"
+            ):
                 for direction, _ in sorted(
                     line.directions.items(), key=lambda x: (0 if x[0] == line.base_direction() else 1)
                 ):
@@ -966,54 +1043,12 @@ def group_trains(
     return hour_dict, routes
 
 
-DEFAULT_HOUR_COLOR = "bg-sky-500/50"
-DEFAULT_LABEL = f"w-[{BOX_HEIGHT}px] h-[{BOX_HEIGHT}px] text-center"
-DEFAULT_LABEL_CLICK = DEFAULT_LABEL + " cursor-pointer"
-DEFAULT_HOUR_LABEL = DEFAULT_LABEL_CLICK + " " + DEFAULT_HOUR_COLOR
-TITLE_HOUR_LABEL = f"h-[{TITLE_HEIGHT}px] pl-px text-xs cursor-pointer " + DEFAULT_HOUR_COLOR
-StyleFunction = Callable[[tuple[TrainRoute | None, StyleBase]], tuple[dict[TrainRoute | None, StyleBase], StyleBase]]
-
-
-def single_hour_timetable(
-    city: City, station: str, start_date: date, hour: int, next_day: bool, train_list: list[Train],
-    styles: dict[TrainRoute | None, StyleBase], train_id_dict: dict[str, Train],
-    label_function: Callable[[Train, str, str], Label] = lambda t, i, x: ui.label(x),
-    *, hour_display: StyleMode, reverse: bool = False
-) -> dict[TrainRoute, list[tuple[Train, Label]]]:
-    """ Display timetable for a single hour """
-    trains = sorted([
-        t for t in train_list if t.departure_time[station][0].hour == hour and t.departure_time[station][1] == next_day
-    ], key=lambda t: get_time_str(*t.departure_time[station]), reverse=reverse)
-    minute_labels: dict[TrainRoute, list[tuple[Train, Label]]] = {}
-    for train in trains:
-        depart_time = train.departure_time[station]
-        style, inner = apply_style(hour_display, [(route, styles[route]) for route in train.routes])
-        train_id = find_train_id(train_id_dict, train)
-        with label_function(
-            train, train_id, apply_formatting(hour_display, [styles[route] for route in train.routes], depart_time)
-        ).on(
-            "click", lambda t=train, i=train_id: refresh_train_drawer(
-                t, start_date, i, train_id_dict, city.station_lines
-            )
-        ).classes(
-            "w-full " + DEFAULT_LABEL_CLICK[DEFAULT_LABEL_CLICK.index(" ") + 1:] if hour_display == "list"
-            else DEFAULT_LABEL_CLICK
-        ).style(style) as label:
-            if len(inner) > 0:
-                with ui.element("span").style(SuperText.inner_style()):
-                    ui.label(inner)
-        for route in train.routes:
-            if route not in minute_labels:
-                minute_labels[route] = []
-            minute_labels[route].append((train, label))
-    return minute_labels
-
-
-def get_route_repr(line: Line, route: TrainRoute) -> None:
-    """ Display route """
-    with ui.label(route.name + ":"):
-        if len(route.skip_stations) > 0:
-            ui.tooltip("Skips " + suffix_s("station", len(route.skip_stations)))
+def get_route_repr(line: Line, route: TrainRoute, *, show_name: bool = True) -> None:
+    """ Display a route path with optional name and station code badges """
+    if show_name:
+        with ui.label(route.name + ":"):
+            if len(route.skip_stations) > 0:
+                ui.tooltip("Skips " + suffix_s("station", len(route.skip_stations)))
 
     route_repr = direction_repr([s for s in route.stations if s not in route.skip_stations], route.loop)
     with ui.element("div").classes(
@@ -1026,129 +1061,6 @@ def get_route_repr(line: Line, route: TrainRoute) -> None:
             else:
                 ui.icon("arrow_right_alt")
             get_station_badge(station.strip(), line, show_badges=False, show_line_badges=False, add_line_click=False)
-
-
-def change_color(elements: list[Label], new_color: str, remove_color: str | None = None) -> None:
-    """ Change the background color of a list of elements """
-    for element in elements:
-        element.classes(add=f"bg-[{new_color}]", remove=remove_color)
-
-
-def change_style(
-    elements: Iterable[tuple[Train | int, Label]], styles: StyleFunction,
-    station: str, route: TrainRoute | None, new_style: StyleBase, new_text: str | None = None, *,
-    hour_display: StyleMode, change_label: tuple[Label, bool] | None = None
-) -> None:
-    """ Change the style of a list of elements """
-    new_styles, default_hour_style = styles((route, new_style))
-    if isinstance(new_style, SuperText) and new_text is not None:
-        assert route is not None, (station, route)
-        replace_one_text(route, new_text)
-    for train, element in elements:
-        if isinstance(train, Train):
-            style, inner = apply_style(hour_display, [(route, new_styles[route]) for route in train.routes])
-            element.set_text(apply_formatting(
-                hour_display, [new_styles[route] for route in train.routes], train.departure_time[station]
-            ))
-        else:
-            style, inner = apply_style(hour_display, [(None, new_styles[None]), (None, default_hour_style)])
-            element.set_text(apply_formatting(hour_display, [new_styles[None], default_hour_style], train))
-        element.style(replace=style)
-        for child in element:
-            if child.tag == "span":
-                element.remove(child)
-        if len(inner) > 0:
-            with element:
-                with ui.element("span").style(SuperText.inner_style()):
-                    ui.label(inner)
-
-    if change_label is not None:
-        if isinstance(new_style, SuperText) and new_text is not None:
-            change_label[0].set_text(new_text)
-        else:
-            change_label[0].set_text(new_style.apply_text(hour_display, 0, 0))
-        if isinstance(new_style, (SuperText, FormattedText)):
-            change_label[0].style(replace="")
-        else:
-            change_label[0].style(replace=new_style.apply_style(hour_display, change_label[1]))
-
-
-@ui.refreshable
-def show_context_menu(
-    elements: Iterable[tuple[Train | int, Label]], label: Label, styles: StyleFunction,
-    station: str, route: TrainRoute | None = None, *,
-    hour_display: StyleMode, menu_type: TimetableMode = "colored", change_label: bool = False
-) -> None:
-    """ Show context menu for legend customization """
-    change = (label, route is None) if change_label else None
-    if menu_type == "colored":
-        ui.color_input("Text color", on_change=lambda e: change_style(
-            elements, styles, station, route, Colored(e.value),
-            hour_display=hour_display, change_label=change
-        ))
-    elif menu_type == "filled":
-        def on_filled_change() -> None:
-            """ Handle filled changes """
-            change_style(
-                elements, styles, station, route,
-                (FilledSquare if filled_select.value == "Square" else FilledCircle)(filled_color.value),
-                hour_display=hour_display, change_label=change
-            )
-        filled_color = ui.color_input("Filled color", on_change=on_filled_change)
-        with ui.row().classes("items-center justify-between"):
-            ui.label("Shape: ")
-            filled_select = ui.select(["Square", "Circle"], value="Square", on_change=on_filled_change)
-    elif menu_type == "border":
-        def on_border_change() -> None:
-            """ Handle filled changes """
-            change_style(
-                elements, styles, station, route,
-                (BorderSquare if border_select.value == "Square" else BorderCircle)(
-                    border_color.value, border_style.value.lower()
-                ), hour_display=hour_display, change_label=change
-            )
-        border_color = ui.color_input("Border color", on_change=on_border_change)
-        with ui.row().classes("items-center justify-between"):
-            ui.label("Border shape: ")
-            border_select = ui.select(["Square", "Circle"], value="Square", on_change=on_border_change)
-        with ui.row().classes("items-center justify-between"):
-            ui.label("Border style: ")
-            border_style = ui.select(["Solid", "Dashed", "Dotted"], value="Solid", on_change=on_border_change)
-    elif menu_type == "super":
-        with ui.row().classes("items-center justify-between"):
-            ui.label("Super text: ")
-            ui.input("Text on top", on_change=lambda e: change_style(
-                elements, styles, station, route, SuperText(), e.value,
-                hour_display=hour_display, change_label=change
-            ))
-    elif menu_type == "formatted":
-        with ui.row().classes("items-center"):
-            with ui.column().classes("items-flex-start"):
-                ui.input("Formatting string", on_change=lambda e: change_style(
-                    elements, styles, station, route, FormattedText(e.value),
-                    hour_display=hour_display, change_label=change
-                ))
-                ui.label("Supports all Python string formatters")
-                ui.label("Example: {hour}, {minute:>02}")
-    else:
-        assert False, menu_type
-
-
-def show_legend_menu(
-    elements: Iterable[tuple[Train | int, Label]], label: Label, styles: StyleFunction,
-    station: str, hour_display: StyleMode, route: TrainRoute | None = None, *, change_label: bool = False
-) -> None:
-    """ Display a menu to customize the legends """
-    with ui.menu():
-        ui.toggle(
-            ["Colored", "Filled", "Border", "Formatted"] + (["Super"] if route is not None else []),
-            value="Colored", on_change=lambda e: show_context_menu.refresh(menu_type=e.value.lower())
-        )
-        with ui.column().classes("ml-4 mb-4"):
-            show_context_menu(
-                elements, label, styles, station, route,
-                hour_display=hour_display, change_label=change_label
-            )
 
 
 def show_filter_menu(
@@ -1302,138 +1214,96 @@ def show_filter_menu(
         reset_button.on("click.stop", reset_filters)
 
 
-def show_legend(
-    line: Line, station: str, hour_display: StyleMode,
-    styles: Callable[[tuple[TrainRoute | None, StyleBase] | None], tuple[dict[TrainRoute | None, StyleBase], StyleBase]],
-    hour_labels: list[tuple[int, Label]], minute_labels: dict[TrainRoute, list[tuple[Train, Label]]]
+def show_format_legend(
+    line: Line, trains: list[Train], presentation: TimetablePresentation,
+    mode: StyleMode, edit: Callable[[str | RouteKey, str | None], None]
 ) -> None:
-    """ Display legend for timetable """
-    styles_dict, _ = styles(None)
-    default_style = styles_dict[None]
-    direction_styles: dict[str, dict[TrainRoute, StyleBase]] = {}
-    for route, style in styles_dict.items():
-        if route is None:
-            continue
-        if route.direction not in direction_styles:
-            direction_styles[route.direction] = {}
-        direction_styles[route.direction][route] = style
-
-    if hour_display in ["prefix", "combined"]:
-        with ui.row().classes("gap-x-[8px]"):
-            display = default_style.apply_text(hour_display, 5, 0)
-            hour_labels.append((5, ui.label(display).classes(DEFAULT_HOUR_LABEL)))
-            ui.label("00").classes(DEFAULT_LABEL)
-            ui.label("represents 05:00")
-
-    with ui.row():
-        for direction, style_dict in sorted(
-            direction_styles.items(), key=lambda x: (0 if x[0] == line.base_direction() else 1)
+    """ Legend uses the exact same resolved tokens as the timetable and preview """
+    def column(direction: str | None = None) -> None:
+        """ Render one legend using only departures in its direction """
+        visible = {
+            route_key(route): route for train in trains for route in train.routes
+            if direction is None or train.direction == direction
+        }
+        aligned = mode in {"prefix", "combined"}
+        with ui.element("div").classes("tt-legend" + (" tt-legend-aligned" if aligned else "")).style(
+            f"--tt-column-gap:{presentation.table.column_gap:g}px"
         ):
-            with ui.column():
-                if hour_display == "combined":
+            if direction is not None:
+                with ui.element("div").classes("tt-legend-heading"):
                     show_line_direction(line, direction)
-
-                for route, style in style_dict.items():
-                    if route is None or route not in minute_labels:
-                        continue
-                    with ui.row().classes("gap-x-[8px] items-center"):
-                        if isinstance(style, SuperText):
-                            display = SINGLE_TEXTS[route]
-                        else:
-                            display = style.apply_text(hour_display, 0, 0)
-                        with ui.label(display).classes(
-                            DEFAULT_LABEL_CLICK[DEFAULT_LABEL_CLICK.index(" ") + 1:] if hour_display == "list"
-                            else DEFAULT_LABEL_CLICK
-                        ).style(style.apply_style(hour_display)) as label:
-                            show_legend_menu(
-                                minute_labels[route], label, styles, station, hour_display, route,
-                                change_label=True
+            with ui.element("div").classes("tt-legend-entry"):
+                example = HourRow().classes("tt-legend-hour-example") if aligned else \
+                    ui.element("span").classes("tt-legend-sample tt-legend-example")
+                with example.style(table_css(presentation.table)):
+                    render_token(
+                        format_time(mode, 5, is_hour=True, template=presentation.hours.text_format),
+                        ResolvedStyle(presentation.hours.appearance, None, []),
+                        is_hour=True, on_click=lambda: edit("hours", direction)
+                    )
+                    minute_parent = ui.element("div").classes("tt-departures") if aligned else example
+                    with minute_parent:
+                        resolved = presentation.resolve([], direction=direction)
+                        render_token(
+                            format_time(mode, 5, template=resolved.text_format), resolved,
+                            on_click=lambda: edit("minutes", direction)
+                        )
+                ui.label("represents 05:00").classes("tt-legend-caption")
+            for key in presentation.priority:
+                if key not in visible:
+                    continue
+                with ui.element("div").classes("tt-legend-entry"):
+                    resolved = presentation.resolve([key])
+                    with ui.element("div").classes("tt-legend-route-entry"):
+                        with ui.element("span").classes("tt-legend-sample tt-legend-route-sample").style(
+                            table_css(presentation.table)
+                        ):
+                            render_token(
+                                format_time(mode, 5, template=resolved.text_format), resolved,
+                                on_click=partial(edit, key, direction)
                             )
-                        ui.label("=")
-                        get_route_repr(line, route)
+                        with ui.element("div").classes("tt-legend-description"):
+                            ui.label("=")
+                            get_route_repr(line, visible[key])
+
+    if mode == "combined":
+        with ui.element("div").classes("tt-legend-columns"):
+            for direction in sorted(line.directions, key=lambda d: d != line.base_direction()):
+                column(direction)
+    else:
+        column()
 
 
-def single_prefix_timetable(
+def render_traditional_table(
     city: City, line: Line, station: str, start_date: date,
-    hour_dict: dict[tuple[int, bool], list[Train]],
-    styles: dict[TrainRoute | None, StyleBase], train_id_dict: dict[str, Train],
-    *, hour_display: StyleMode
-) -> tuple[list[tuple[int, Label]], dict[TrainRoute, list[tuple[Train, Label]]], StyleBase]:
-    """ Display a single timetable with prefix hours """
-    rows = len(hour_dict)
-    hour_labels: list[tuple[int, Label]] = []
-    minute_labels: dict[TrainRoute, list[tuple[Train, Label]]] = {}
-    hour_style = FormattedText("{hour:>02}")
-    main_direction = line.base_direction()
-    max_width = max(len(
-        [t for t in train_list if t.direction == main_direction]
-    ) for train_list in hour_dict.values())
+    hours: dict[tuple[int, bool], list[Train]], presentation: TimetablePresentation,
+    train_ids: dict[str, Train], through_dict: dict[ThroughSpec, list[ThroughTrain]], *,
+    mode: StyleMode, wrap: bool, edit: Callable[[str | RouteKey, str | None], None]
+) -> None:
+    """ Content-driven heights, logical-hour stripes and indivisible clickable tokens """
+    def departure(train: Train) -> None:
+        """ Render a departure token or a List mode train item """
+        time, next_day = train.departure_time[station]
+        resolved = presentation.resolve([route_key(r) for r in train.routes], direction=train.direction)
+        text = format_time(mode, time.hour, time.minute, next_day, resolved.text_format)
+        train_id = find_train_id(train_ids, train)
 
-    with ui.scroll_area().classes(f"w-full h-[{(BOX_HEIGHT + 4) * rows - 4 + 32}px] mt-[-16px]"):
-        with ui.column().classes("gap-y-[4px] w-full"):
-            for (hour, next_day), train_list in sorted(hour_dict.items(), key=lambda x: (1 if x[0][1] else 0, x[0][0])):
-                with ui.row().classes("gap-x-[8px] w-full no-wrap"):
-                    if hour_display == "combined":
-                        trains = [t for t in train_list if t.direction == main_direction]
-                        for _ in range(max_width - len(trains)):
-                            ui.label().classes(DEFAULT_LABEL)
-                        for route, values in single_hour_timetable(
-                            city, station, start_date, hour, next_day, trains,
-                            styles, train_id_dict, hour_display=hour_display, reverse=True
-                        ).items():
-                            if route not in minute_labels:
-                                minute_labels[route] = []
-                            minute_labels[route].extend(values)
-                    with ui.label(hour_style.apply_text(hour_display, hour, 0)).classes(
-                        DEFAULT_HOUR_LABEL
-                    ) as hour_label:
-                        hour_labels.append((hour, hour_label))
-                    for route, values in single_hour_timetable(
-                        city, station, start_date, hour, next_day,
-                        [t for t in train_list if hour_display != "combined" or t.direction != main_direction],
-                        styles, train_id_dict, hour_display=hour_display
-                    ).items():
-                        if route not in minute_labels:
-                            minute_labels[route] = []
-                        minute_labels[route].extend(values)
+        def open_train() -> None:
+            """ Open the train drawer for this departure """
+            refresh_train_drawer(train, start_date, train_id, train_ids, city.station_lines)
 
-    return hour_labels, minute_labels, hour_style
-
-
-def single_title_timetable(
-    city: City, station: str, start_date: date,
-    hour_dict: dict[tuple[int, bool], list[Train]],
-    styles: dict[TrainRoute | None, StyleBase], train_id_dict: dict[str, Train],
-    through_dict: dict[ThroughSpec, list[ThroughTrain]],
-    *, hour_display: StyleMode
-) -> tuple[list[tuple[int, Label]], dict[TrainRoute, list[tuple[Train, Label]]], StyleBase]:
-    """ Display a single timetable with title hours """
-    # Calculate max width for title display
-    max_train_cnt = max(len(train_list) for train_list in hour_dict.values())
-    max_width = max_train_cnt * (BOX_HEIGHT + 8) - 8
-
-    rows = len(hour_dict)
-    hour_labels: list[tuple[int, Label]] = []
-    minute_labels: dict[TrainRoute, list[tuple[Train, Label]]] = {}
-    hour_style = FormattedText("{hour:>02}:00 - {hour:>02}:59")
-
-    def label_function(train: Train, train_id: str, label: str) -> Label:
-        """ Labeling creation function """
-        if hour_display != "list":
-            return ui.label(label)
-        with ui.item(
-            on_click=(lambda t=train, i=train_id: refresh_train_drawer(
-                t, start_date, i, train_id_dict, city.station_lines
-            ))
-        ):
+        if mode != "list":
+            render_token(text, resolved, on_click=open_train)
+            return
+        with ui.item(on_click=open_train).classes("w-full"):
             with ui.item_section().props("avatar"):
-                inner = ui.label(label)
+                # The item owns the single click handler, including annotation clicks.
+                render_token(text, resolved)
             with ui.item_section():
-                title = ui.element("div").classes("flex items-center flex-wrap gap-1")
+                ui.item_label(train_id)
                 with ui.item_label().props("caption").add_slot("default"):
                     *_, lines = get_train_repr(through_dict, train)
-                with title:
-                    ui.item_label(train_id)
+                with ui.row().classes("items-center gap-1"):
                     route_types = get_train_type(train)
                     if len(lines) > 1:
                         route_types.append("Through")
@@ -1441,39 +1311,44 @@ def single_title_timetable(
                         get_badge(route_type, *ROUTE_TYPES[route_type])
             with ui.item_section().props("side"):
                 ui.icon("navigate_next")
-        return inner
 
-    if hour_display == "list":
-        max_height = BOX_HEIGHT * 20 + 32
-    else:
-        max_height = (TITLE_HEIGHT + BOX_HEIGHT) * rows + 32
-    with ui.scroll_area().classes(f"w-full h-[{max_height}px] mt-[-16px]"):
-        with ui.column().classes("gap-y-0 w-full"):
-            for (hour, next_day), train_list in sorted(hour_dict.items(), key=lambda x: (1 if x[0][1] else 0, x[0][0])):
-                with ui.row().classes("gap-x-[8px] w-full no-wrap"):
-                    with ui.label(hour_style.apply_text(hour_display, hour, 0)).classes(
-                        ("w-full " if hour_display == "list" else f"w-[{max_width}px] ") + TITLE_HOUR_LABEL
-                    ) as hour_label:
-                        hour_labels.append((hour, hour_label))
+    def hour_token(hour: int, next_day: bool) -> None:
+        """ Render an editable hour label using the current presentation """
+        render_token(
+            format_time(mode, hour, next_day=next_day, template=presentation.hours.text_format, is_hour=True),
+            ResolvedStyle(presentation.hours.appearance, presentation.hours.text_format, []),
+            is_hour=True, title=mode in {"title", "list"}, on_click=lambda: edit("hours", None)
+        )
 
-                if hour_display == "list":
-                    with ui.list().props("separator").classes("w-full"):
-                        for route, values in single_hour_timetable(
-                            city, station, start_date, hour, next_day, train_list,
-                            styles, train_id_dict, label_function, hour_display=hour_display
-                        ).items():
-                            if route not in minute_labels:
-                                minute_labels[route] = []
-                            minute_labels[route].extend(values)
-                    continue
-
-                with ui.row().classes("gap-x-[8px] w-full no-wrap"):
-                    for route, values in single_hour_timetable(
-                        city, station, start_date, hour, next_day, train_list,
-                        styles, train_id_dict, hour_display=hour_display
-                    ).items():
-                        if route not in minute_labels:
-                            minute_labels[route] = []
-                        minute_labels[route].extend(values)
-
-    return hour_labels, minute_labels, hour_style
+    with ui.element("div").classes(
+        "tt-table" + (" tt-wrap" if wrap and mode != "list" else "") +
+        (" tt-list" if mode == "list" else "") + (" tt-combined-table" if mode == "combined" else "")
+    ).style(table_css(presentation.table)):
+        with ui.element("div").classes("tt-hours"):
+            for index, ((hour, next_day), train_list) in enumerate(
+                sorted(hours.items(), key=lambda item: (item[0][1], item[0][0]))
+            ):
+                color = (presentation.table.odd if index % 2 else presentation.table.even) \
+                    if presentation.table.striped else "transparent"
+                row = HourRow(combined=mode == "combined") if mode in {"prefix", "combined"} else \
+                    ui.element("div").classes("tt-hour-block")
+                with row.style(f"background:{css_color(color)}"):
+                    if mode == "combined":
+                        with ui.element("div").classes("tt-departures tt-before"):
+                            for train in reversed([t for t in train_list if t.direction == line.base_direction()]):
+                                departure(train)
+                        hour_token(hour, next_day)
+                        with ui.element("div").classes("tt-departures"):
+                            for train in train_list:
+                                if train.direction != line.base_direction():
+                                    departure(train)
+                    else:
+                        hour_token(hour, next_day)
+                        if mode == "list":
+                            with ui.list().props("separator").classes("w-full"):
+                                for train in train_list:
+                                    departure(train)
+                        else:
+                            with ui.element("div").classes("tt-departures"):
+                                for train in train_list:
+                                    departure(train)

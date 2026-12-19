@@ -133,7 +133,7 @@ def get_station_badge(
             )
 
 
-def get_line_direction_repr(line: Line, direction: str | None = None) -> None:
+def get_line_direction_repr(line: Line, direction: str | None = None, *, add_click: bool = True) -> None:
     """ Display line directions """
     with ui.element("div").classes(
         "inline-flex flex-wrap items-center leading-tight gap-x-1"
@@ -141,7 +141,7 @@ def get_line_direction_repr(line: Line, direction: str | None = None) -> None:
         stations = line.stations if direction is None else line.direction_stations(direction)
         get_station_badge(
             stations[0], line,
-            show_badges=False, show_line_badges=False, add_line_click=False
+            show_badges=False, show_line_badges=False, add_line_click=False, add_click=add_click
         )
         if direction is None and not line.loop:
             ui.label("—")
@@ -149,7 +149,7 @@ def get_line_direction_repr(line: Line, direction: str | None = None) -> None:
             ui.icon(line.get_direction_icon(direction))
         get_station_badge(
             stations[0] if line.loop else stations[-1], line,
-            show_badges=False, show_line_badges=False, add_line_click=False
+            show_badges=False, show_line_badges=False, add_line_click=False, add_click=add_click
         )
 
 

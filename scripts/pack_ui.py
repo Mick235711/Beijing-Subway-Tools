@@ -51,6 +51,10 @@ def build_command(args: argparse.Namespace) -> list[str]:
         "--add-data",
         f"{repository_root / 'src' / 'ui' / 'route_map.js'}{os.pathsep}src/ui",
         "--add-data",
+        f"{repository_root / 'src' / 'ui' / 'timetable' / 'shape_box.js'}{os.pathsep}src/ui/timetable",
+        "--add-data",
+        f"{repository_root / 'src' / 'ui' / 'timetable' / 'hour_row.js'}{os.pathsep}src/ui/timetable",
+        "--add-data",
         f"{repository_root / 'src' / 'ui' / 'styles'}{os.pathsep}src/ui/styles",
     ]
     if args.windowed:

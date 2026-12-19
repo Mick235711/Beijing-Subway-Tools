@@ -224,19 +224,19 @@ def pair_rounded_records(
         ]
     owners: dict[int, int] = {}
 
-    def assign(index: int, visited: set[int]) -> bool:
+    def assign(inner_index: int, visited: set[int]) -> bool:
         """ Reassign a flexible route match when another record needs its destination """
-        for target in candidates[index]:
+        for target in candidates[inner_index]:
             if target in visited:
                 continue
             visited.add(target)
             if target not in owners or assign(owners[target], visited):
-                owners[target] = index
+                owners[target] = inner_index
                 return True
         return False
 
-    order = sorted(candidates, key=lambda index: (
-        seconds[index] < 30, len(source[index]["compatible_destinations"]), index
+    order = sorted(candidates, key=lambda inner_index: (
+        seconds[inner_index] < 30, len(source[inner_index]["compatible_destinations"]), inner_index
     ))
     for index in order:
         assign(index, set())
