@@ -329,7 +329,6 @@ def get_related_through_segments(
 def main() -> None:
     """ Main function """
     parser = argparse.ArgumentParser()
-    parser.add_argument("-s", "--with-speed", action="store_true", help="Display segment speeds")
     parser.add_argument("-f", "--find-train", action="store_true", help="Find a train in the segment")
     args = parser.parse_args()
 
@@ -366,7 +365,7 @@ def main() -> None:
             for j, train in enumerate(train_loop):
                 meta_information[
                     f"[{i + 1}-{j + 1}] {train.line_repr()}"
-                ] = train.duration_repr(with_speed=args.with_speed)
+                ] = train.duration_repr(with_speed=True)
         else:
             meta_information[
                 f"{i + 1:>{len(str(len(loop_dict)))}}# {segment_duration_str(train_loop)}"
@@ -381,7 +380,7 @@ def main() -> None:
     result_loop = loop_dict[train_index - 1]
     print("Total:", segment_str(result_loop, is_loop))
     for i, train in enumerate(result_loop):
-        duration_repr = train.duration_repr(with_speed=args.with_speed)
+        duration_repr = train.duration_repr(with_speed=True)
         print(("Loop" if is_loop else "Segment") + f" #{i + 1}: {train.line_repr()} ({duration_repr})")
 
 

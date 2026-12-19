@@ -301,19 +301,12 @@ Writing to /tmp/test.json5...
 
 # [`routing/`](/src/routing): Train Storing & Loop/Express Train Analyze
 ### [`show_trains.py`](/src/routing/show_trains.py): Show all trains calculated in a line
-```
-usage: show_trains.py [-h] [-s]
-
-options:
-  -h, --help        show this help message and exit
-  -s, --with-speed  Display segment speeds
-```
 Show all trains passing through a station, in a specific line, direction and date group.
-If `-s` is specified, segment speed (travel speed) is also shown in the train display.
+Segment speed (travel speed) is also shown in the train display.
 
 Example Usage:
 <pre>
-$ python3 src/routing/show_trains.py -s
+$ python3 src/routing/show_trains.py
 City default: &lt;北京: 24 lines&gt;
 ? Please select a line: <i>5号线</i>
 ? Please select a direction: <i>北行</i>
@@ -666,8 +659,7 @@ in a day. It will display all segments that a carriage travels throughout a sche
 
 **NOTE: Segment analysis for non-loop lines is imprecise.**
 
-Similar to `show_trains.py`, `-s` cause segment speeds to be displayed. If `-f` is specified, then you will be able to find
-a specific carriage simply by typing the start/end time of one segment.
+If `-f` is specified, then you will be able to find a specific carriage simply by typing the start/end time of one segment.
 
 Example Usage:
 <pre>

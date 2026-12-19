@@ -37,12 +37,8 @@ def ask_for_train(
 
 def main() -> None:
     """ Main function """
-    parser = argparse.ArgumentParser()
-    parser.add_argument("-s", "--with-speed", action="store_true", help="Display segment speeds")
-    args = parser.parse_args()
-
     *_, train_list = ask_for_through_train()
-    ask_for_train(train_list, with_speed=args.with_speed).pretty_print(with_speed=args.with_speed)
+    ask_for_train(train_list, with_speed=True).pretty_print(with_speed=True)
 
 
 # Call main
