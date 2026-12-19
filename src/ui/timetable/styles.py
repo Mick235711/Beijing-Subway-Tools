@@ -233,12 +233,12 @@ def validate_format(template: str | None) -> str | None:
         for _, name, spec, conversion in Formatter().parse(template):
             if name is None:
                 continue
-            if name not in {"hour", "minute", "next_day"} or conversion not in {None, "s", "r"}:
-                return "Use only {hour}, {minute} and {next_day}."
+            if name not in {"hour", "minute", "hour_24"} or conversion not in {None, "s", "r"}:
+                return "Use only {hour}, {minute} and {hour_24}."
             spec = spec or ""
             if "{" in spec or any(int(n) > 100 for n in re.findall(r"\d+", spec)):
                 return "Use a simple format with width/precision up to 100."
-        result = template.format(hour=23, minute=59, next_day=True)
+        result = template.format(hour=23, minute=59, hour_24=23)
         if len(result) > 300 or "\n" in result or "\r" in result:
             return "Use a short, single-line time format."
     except (ValueError, KeyError, IndexError, TypeError, OverflowError) as error:
@@ -257,7 +257,7 @@ def format_time(
         default = "{hour:02}:{minute:02}" if mode == "list" else "{minute:02}"
     if template is None or validate_format(template):
         template = default
-    return template.format(hour=hour, minute=minute, next_day=next_day)
+    return template.format(hour=hour, minute=minute, hour_24=(hour + 24 if next_day else hour))
 
 
 def semantic_color(value: str, dark: bool) -> str:

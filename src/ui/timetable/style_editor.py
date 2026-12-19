@@ -533,7 +533,7 @@ def open_style_editor(
             edit_appearance(style.appearance, changed, dark=dark)
             ui.input(
                 "Time text format", value=style.text_format or "",
-                placeholder="Empty = inherit · {hour}, {minute}, {next_day} · Example: {minute:02}",
+                placeholder="Empty = inherit · {hour}, {minute}, {hour_24} · Example: {minute:02}",
                 validation=lambda value: validate_format(value or None),
                 on_change=lambda e: update(style, "text_format", e.value or None)
             ).props("dense").classes("w-full")
