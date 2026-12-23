@@ -207,7 +207,7 @@ def format_pyetrc(
             "UI": {"Color": color},
             "checi": [train_id, train_id, ""] if train.direction == base_direction else [train_id, "", train_id],
             "sfz": train.stations[0],
-            "zdz": train.last_station() + (loop_suffix if train.loop_next is not None else ""),
+            "zdz": (train.loop_next.stations[0] if train.loop_next is not None else train.stations[-1]) + (loop_suffix if train.loop_next is not None else ""),
             "shown": True,
             "tags": [r.name for r in train.routes],
         })
@@ -218,7 +218,7 @@ def format_pyetrc(
             arrival_time = train.arrival_time[station]
             arrival_str = get_time_str(*arriving_time)
             passing = station in train.skip_stations
-            if station == train.last_station():
+            if station == train.stations[-1] and train.loop_next is None:
                 add_padding = False
             elif station == train.stations[-1]:
                 assert train.loop_next is not None, train

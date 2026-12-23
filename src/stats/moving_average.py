@@ -87,7 +87,7 @@ def get_section_data(
     for date_group, train in {x for y in all_trains.values() for x in y}:
         if train.line.name not in processed_dict:
             processed_dict[train.line.name] = {}
-        for station in train.stations:
+        for station in train.service_stations():
             if station in train.without_timetable:
                 continue
             key = (date_group, train.direction, station)

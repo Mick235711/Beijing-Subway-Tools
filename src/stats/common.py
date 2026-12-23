@@ -81,9 +81,9 @@ def is_possible_to_board(
         last_train = train.first_train() if reverse else train.last_train()
     else:
         last_train = train
-    if reverse and not show_ending and last_train.loop_prev is None and station == train.stations[0]:
+    if reverse and not show_ending and last_train.loop_prev is None and station == last_train.real_start:
         return False
-    if not reverse and not show_ending and last_train.loop_next is None and station == train.stations[-1]:
+    if not reverse and not show_ending and last_train.loop_next is None and station == last_train.real_end:
         return False
     if station in train.skip_stations:
         return False

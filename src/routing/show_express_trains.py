@@ -39,7 +39,11 @@ def find_overtaken(train: Train, train_list: list[Train]) -> list[tuple[str, str
     """ Find all the overtaken trains. Returns (overtaken start, overtaken end, overtaken train) """
     overtaken: list[tuple[str, str, Train]] = []
     for candidate in train_list:
-        candidate_stations = [station for station in candidate.arrival_time.keys() if station in train.arrival_time]
+        candidate_stations = [
+            station for station in candidate.service_stations()
+            if station in train.service_stations() and
+               station in candidate.arrival_time and station in train.arrival_time
+        ]
         for station1, station2 in zip(candidate_stations[:-1], candidate_stations[1:]):
             # if at station1 train > candidate, and at station2 train < candidate, then overtaken
             if diff_time_tuple(
@@ -73,13 +77,12 @@ def main() -> None:
     print("Train basic info:")
     train.pretty_print(with_speed=True)
 
-    route_base = train.line.direction_base_route[train.direction].stations
-    route_start_index = min(route_base.index(s) for s in train.skip_stations) - 1
-    route_end_index = max(route_base.index(s) for s in train.skip_stations) + 1
-    assert route_start_index >= 0 and route_end_index < len(route_base), (route_base, train.skip_stations)
+    route_base = train.service_stations()
+    route_start_index = min(route_base.index(s) for s in train.internal_skips()) - 1
+    route_end_index = max(route_base.index(s) for s in train.internal_skips()) + 1
     route_start, route_end = route_base[route_start_index], route_base[route_end_index]
     print(f"\nExpress segment: {train.two_station_str(route_start, route_end)}")
-    print("Skip " + suffix_s("station", len(train.skip_stations)))
+    print("Skip " + suffix_s("station", len(train.internal_skips())))
 
     _, express_duration, express_speed = average_speed([train], route_start, route_end)
     print(f"Segment speed: {format_duration(express_duration)}, {speed_str(express_speed)}")
@@ -88,8 +91,8 @@ def main() -> None:
     route_start_list: list[str] = []
     route_end_list: list[str] = []
     for i, (station1, station2, overtake) in enumerate(overtaken):
-        over_start = route_start if route_start in overtake.arrival_time else overtake.stations[0]
-        over_end = route_end if route_end in overtake.arrival_time else overtake.stations[-1]
+        over_start = route_start if route_start in overtake.service_stations() and route_start not in overtake.skip_stations else overtake.real_start
+        over_end = route_end if route_end in overtake.service_stations() and route_end not in overtake.skip_stations else overtake.real_end
         route_start_list.append(over_start)
         route_end_list.append(over_end)
         print(f"Overtake #{i + 1}: {overtake.two_station_str(over_start, over_end)} ", end="")

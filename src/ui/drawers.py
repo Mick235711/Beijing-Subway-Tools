@@ -541,11 +541,11 @@ def get_train_type(train: Train | ThroughTrain | PathInfo) -> list[str]:
     types: list[str] = []
     if last_train.loop_next is not None:
         types.append("Loop")
-    elif train.stations[-1] != end:
+    elif (train.real_end if isinstance(train, Train) else train.last_train().real_end) != end:
         types.append("Short-Turn")
     else:
         types.append("Full")
-    if train.stations[0] != start:
+    if (train.real_start if isinstance(train, Train) else train.first_train().real_start) != start:
         if types[0] == "Full":
             types = types[1:]
         types = ["Middle-Start"] + types
@@ -709,8 +709,13 @@ def train_drawer(
             else total_transfer(full_train[1], through_dict=through_dict)
         )
     else:
-        skip_stations = list(full_train.skip_stations)
-        num_stations = len(stations) - len(full_train.skip_stations)
+        if isinstance(full_train, Train):
+            skip_stations = list(full_train.internal_skips())
+            num_stations = len(full_train.service_stations()) - len(full_train.internal_skips())
+        else:
+            skip_stations = [s for t in full_train.trains.values() for s in t.internal_skips()]
+            num_stations = sum(len(t.service_stations()) - len(t.internal_skips())
+                               for t in full_train.trains.values()) - len(full_train.trains) + 1
         distance = full_train.distance()
         duration = full_train.duration()
         speed = full_train.speed()
@@ -1086,7 +1091,7 @@ def train_timeline(
                 terminal_transfer_data(last_train_tuple[3]), regular_transfer_time, None, last_train_tuple[4]
             )
     elif isinstance(train, Train):
-        stations = [(s, (train.stations[0], False, train.line, train), train.arrival_time.get(s)) for s in train.stations]
+        stations = [(s, (train.real_start, False, train.line, train), train.arrival_time.get(s)) for s in train.stations]
         first_train = train
         last_train = train
         overtaken = []
@@ -1096,7 +1101,7 @@ def train_timeline(
     else:
         station_lines_temp = train.station_lines(prev_on_transfer=False)
         stations = [(s, (
-            station_lines_temp[s][2].stations[0], True, station_lines_temp[s][0], station_lines_temp[s][2]
+            station_lines_temp[s][2].real_start, True, station_lines_temp[s][0], station_lines_temp[s][2]
         ), t) for s, _, t in train.arrival_times(with_passing=True)]
         first_train = train.first_train()
         last_train = train.last_train()
@@ -1119,6 +1124,12 @@ def train_timeline(
             last_train.loop_next.stations[0], False, last_train.loop_next.line, last_train.loop_next
         ), last_train.loop_next.arrival_time.get(last_train.loop_next.stations[0])))
 
+    if show_station != "all" and not isinstance(train, tuple):
+        while stations and timeline_station_skipped(stations[0][0], stations[0][1]):
+            stations.pop(0)
+        while stations and timeline_station_skipped(stations[-1][0], stations[-1][1]):
+            stations.pop()
+
     tally_num_sta = 0
     interval_num_sta: int | None = 0
     tally_duration = 0
@@ -1130,6 +1141,7 @@ def train_timeline(
     with ui.timeline(side="right", layout="comfortable"):
         for i, (station, line_train, arrival_time) in enumerate(stations):
             station_key = (station, line_train[2].name if isinstance(line_train, tuple) else None)
+            in_service = not isinstance(line_train, tuple) or station in line_train[3].service_stations()
             if timeline_station_skipped(station, line_train) and show_station != "all":
                 continue
 
@@ -1200,6 +1212,14 @@ def train_timeline(
                     else:
                         interval_num_sta = 1
                         interval_dist = 0
+            if isinstance(line_train, tuple) and (not in_service or (
+                i < len(stations) - 1 and next_station in line_train[3].stations and
+                next_station not in line_train[3].service_stations() and line_train[3].loop_next is None
+            )):
+                interval_num_sta = None
+                interval_duration = None
+                real_interval_duration = None
+                interval_dist = None
             if interval_metric == "none" or i == len(stations) - 1:
                 interval_str: str | None = None
             elif interval_metric == "num_station":
@@ -1247,7 +1267,7 @@ def train_timeline(
                     depart_time = line_train[3].departure_time[station]
                     if depart_time != arrival_time:
                         subtitle += "/" + get_time_repr(*depart_time)
-            if show_tally and tally_str is not None:
+            if show_tally and in_service and tally_str is not None:
                 subtitle += "\n" + tally_str
 
             if not isinstance(line_train, tuple):

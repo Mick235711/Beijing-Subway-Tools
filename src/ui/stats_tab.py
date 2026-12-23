@@ -833,8 +833,8 @@ def calculate_train_rows(
             "start_id_sort": to_pinyin(start_id)[0],
             "end_id": (end_id, end_train.line.name, end_train.direction),
             "end_id_sort": to_pinyin(end_id)[0],
-            "start_station": get_station_row(start_train.stations[0], start_train.line),
-            "start_station_sort": to_pinyin(start_train.stations[0])[0],
+            "start_station": get_station_row(start_train.real_start, start_train.line),
+            "start_station_sort": to_pinyin(start_train.real_start)[0],
             "end_station": get_station_row(start_train.last_station(), start_train.line),
             "end_station_sort": to_pinyin(start_train.last_station())[0],
         }
@@ -1048,7 +1048,7 @@ def draw_circular_radar(
     for last_station, train_list in ordered_trains:
         for train in train_list:
             start_time, end_time = train.start_time(), train.last_time()
-            start_station, end_station = train.stations[0], train.last_station()
+            start_station, end_station = train.real_start, train.last_station()
             if use_first:
                 start_time, end_time = end_time, start_time
                 start_station, end_station = end_station, start_station
@@ -1135,7 +1135,7 @@ def draw_parallel_radar(
     for last_station, train_list in ordered_trains:
         for train in train_list:
             start_time, end_time = train.start_time(), train.last_time()
-            start_station, end_station = train.stations[0], train.last_station()
+            start_station, end_station = train.real_start, train.last_station()
             if use_first:
                 start_time, end_time = end_time, start_time
                 start_station, end_station = end_station, start_station
@@ -1235,7 +1235,7 @@ def final_train_radar(
         if show_all_dir:
             candidates = intersections[:]
         elif base_line is None:
-            candidates = list({t.stations[0] for t in train_list} | {t.stations[-1] for t in train_list})
+            candidates = list({t.real_start for t in train_list} | {t.real_end for t in train_list})
         else:
             def intersection_key(station: str, *, ln: str = line_name, d: str = direction) -> int:
                 """ Return the direction station index for sorting intersections """

@@ -82,20 +82,24 @@ Explicit `station_indexes` arrays are also preserved.
 A train route refers to a regularly scheduled train visiting several predetermined stations in order. Common train routing includes "Full route", "Short turn on Station X",
 "Clockwise", "Branch A", etc. The routing for a line is specified under `train_routes.<direction>.<routing_name>`.
 
-| Key            | Required | Type   | Default           | Value                                                                                      |
-|----------------|----------|--------|-------------------|--------------------------------------------------------------------------------------------|
-| starts_with    | No       | string | The first station | Specify that those trains starts at this station.                                          |
-| ends_with      | No       | string | The last station  | Specify that those trains ends at this station.                                            |
-| skip           | No       | array  | []                | Specify that those station will be skipped.                                                |
-| skip_timetable | No       | bool   | false             | Specify if skipped station still have passing time entry in the timetable.                 |
-| stations       | No       | array  |                   | Specify the stations on this route. If present, `starts_with` and `ends_with` are ignored. |
-| loop           | No       | bool   | Line's `loop`     | Override whether this route is a loop, for example `false` for a depot-return train.       |
-| real_end       | No       | string | The last station  | Specify that this route actually runs (without passenger) to another station.              |
-| carriage_num   | No       | int    | Same as line      | Specify that this route use fewer carriages.                                               |
-| stopping_times | No       | object | `{}`              | Map station names to whole minutes every train on this route stops before departing.       |
+| Key            | Required | Type          | Default           | Value                                                                                                   |
+|----------------|----------|---------------|-------------------|---------------------------------------------------------------------------------------------------------|
+| starts_with    | No       | string        | The first station | Specify that those trains starts at this station.                                                       |
+| ends_with      | No       | string        | The last station  | Specify that those trains ends at this station.                                                         |
+| skip           | No       | array         | []                | Specify that those station will be skipped.                                                             |
+| skip_timetable | No       | bool or array | false             | True if all skipped stations have times, false if none do, or a list of skipped stations without times. |
+| stations       | No       | array         |                   | Specify the stations on this route. If present, `starts_with` and `ends_with` are ignored.              |
+| loop           | No       | bool          | Line's `loop`     | Override whether this route is a loop, for example `false` for a depot-return train.                    |
+| real_start     | No       | string        | The first station | Skip all stations before this passenger stop.                                                           |
+| real_end       | No       | string        | The last station  | Skip all stations after this passenger stop.                                                            |
+| carriage_num   | No       | int           | Same as line      | Specify that this route use fewer carriages.                                                            |
+| stopping_times | No       | object        | `{}`              | Map station names to whole minutes every train on this route stops before departing.                    |
 
 `skip` and `skip_timetable` still apply when `stations` is supplied. A route whose final station
 is not the final station of the direction is treated as non-looping regardless of its `loop` value.
+The real start and end are always the first and last non-skipped stations. The `real_start` and
+`real_end` fields add to `skip`; a warning is printed if additional skips change the requested boundary.
+Each route and each route combination must have at least two passenger stops.
 
 Timetable schedule entries remain **departure times**. For a route with
 `stopping_times: {"Station A": 3}`, a train scheduled at `08:05` at Station A arrives at `08:02`

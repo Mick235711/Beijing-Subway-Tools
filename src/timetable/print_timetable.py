@@ -9,6 +9,7 @@ import argparse
 from src.city.ask_for_city import ask_for_timetable
 from src.city.train_route import TrainRoute
 from src.common.common import parse_comma
+from src.timetable.timetable import route_skip_stations
 
 
 def in_route(
@@ -32,13 +33,15 @@ def main() -> None:
     group2 = parser.add_mutually_exclusive_group()
     group2.add_argument("-i", "--include-routes", help="Include routes")
     group2.add_argument("-x", "--exclude-routes", help="Exclude routes")
+    parser.add_argument("--show-skipping", action="store_true", help="Include trains passing through this station")
     args = parser.parse_args()
 
     _, station, _, _, timetable = ask_for_timetable()
     include_routes = parse_comma(args.include_routes)
     exclude_routes = parse_comma(args.exclude_routes)
     timetable.trains = {k: train for k, train in timetable.trains.items()
-                        if in_route(train.route_iter(), include_routes=include_routes, exclude_routes=exclude_routes)}
+                        if in_route(train.route_iter(), include_routes=include_routes, exclude_routes=exclude_routes)
+                        and (args.show_skipping or station not in route_skip_stations(train.train_route))}
     print(f"Timetable for {station}:")
     if args.only_show is not None:
         routes = parse_comma(args.only_show)

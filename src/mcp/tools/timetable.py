@@ -151,9 +151,9 @@ def get_station_timetable(
                 departure_str = get_time_str(*train.departure_time[station_key])
                 arrival_str = get_time_str(*train.arrival_time[station_key])
                 through_before, through_after = through_endpoint_flags.get(id(train), (False, False))
-                passenger_arrival = None if station_key == train.stations[0] and train.loop_prev is None and \
+                passenger_arrival = None if station_key == train.real_start and train.loop_prev is None and \
                     not through_before else arrival_str
-                passenger_departure = None if station_key == train.stations[-1] and train.loop_next is None and \
+                passenger_departure = None if station_key == train.real_end and train.loop_next is None and \
                     not through_after else departure_str
 
                 if query_time and (passenger_departure is None or passenger_departure < query_time):

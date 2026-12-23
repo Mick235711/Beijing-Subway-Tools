@@ -34,6 +34,7 @@ Notice that also, directional verbs can be completed from East/West/etc.
 ### [`print_timetable.py`](/src/timetable/print_timetable.py): Print any station's timetable
 ```
 usage: print_timetable.py [-h] [-e | --only-show ONLY_SHOW] [-i INCLUDE_ROUTES | -x EXCLUDE_ROUTES]
+                          [--show-skipping]
 
 options:
   -h, --help            show this help message and exit
@@ -44,12 +45,14 @@ options:
                         Include routes
   -x, --exclude-routes EXCLUDE_ROUTES
                         Exclude routes
+  --show-skipping       Include trains passing through this station
 ```
 Simply print any station's timetable. The program will ask for city, line, station and direction.
 If `-e` is specified, the printing will be without any kind of route information or brace decoration.
 Otherwise, if `--only-show` is specified, the printing will only show braces for specified routes.
 
 Additionally, options `-i` and `-x` can be used to include/exclude specific routes.
+Use `--show-skipping` to include timed passing trains, including empty movements.
 For instance, `-x A站始发空车,B站回库车` exclude trains with these routes in the output.
 
 Example Usage: (Notice that everything *italicized* is input)

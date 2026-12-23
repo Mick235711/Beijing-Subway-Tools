@@ -97,10 +97,10 @@ class ThroughTrain:
             train = self.trains[line.name]
             if first:
                 first = False
-                arrival_stations.extend(train.stations)
+                arrival_stations.extend(train.service_stations())
             else:
-                assert arrival_stations[-1] == train.stations[0], (arrival_stations, train)
-                arrival_stations.extend(train.stations[1:])
+                assert arrival_stations[-1] == train.real_start, (arrival_stations, train)
+                arrival_stations.extend(train.service_stations()[1:])
         return arrival_stations
 
     def two_station_dist(self, start_station: str, end_station: str) -> int:
@@ -110,12 +110,12 @@ class ThroughTrain:
         for i, (line, train) in enumerate(self.trains.items()):
             if start:
                 if end_station in train.stations or i == len(self.trains) - 1:
-                    return tally + train.two_station_dist(train.stations[0], end_station)
+                    return tally + train.two_station_dist(train.real_start, end_station)
                 tally += train.distance()
             if start_station in train.stations and end_station in train.stations:
                 return train.two_station_dist(start_station, end_station)
             elif start_station in train.stations:
-                tally += train.two_station_dist(start_station, train.stations[-1])
+                tally += train.two_station_dist(start_station, train.real_end)
                 start = True
         assert False, (self, start_station, end_station)
 
@@ -126,12 +126,12 @@ class ThroughTrain:
         for i, (line, train) in enumerate(self.trains.items()):
             if start:
                 if end_station in train.stations or i == len(self.trains) - 1:
-                    return tally + train.two_station_interval(train.stations[0], end_station, expand_all=expand_all)
-                tally += train.stations
+                    return tally + train.two_station_interval(train.real_start, end_station, expand_all=expand_all)
+                tally += train.service_stations()
             if start_station in train.stations and end_station in train.stations:
                 return train.two_station_interval(start_station, end_station, expand_all=expand_all)
             elif start_station in train.stations:
-                tally += train.two_station_interval(start_station, train.stations[-1], expand_all=expand_all)
+                tally += train.two_station_interval(start_station, train.real_end, expand_all=expand_all)
                 start = True
         assert False, (self, start_station, end_station)
 
@@ -151,12 +151,12 @@ class ThroughTrain:
         """ One-line short representation """
         first_train = self.first_train()
         last_train = self.last_train()
-        base = f"{first_train.stations[0]} {first_train.start_time_repr()} -> "
+        base = f"{first_train.real_start} {first_train.start_time_repr()} -> "
         if last_train.loop_next is not None:
             base += f"{last_train.loop_next.stations[0]} " + \
                 f"{last_train.loop_next.arrival_time_repr(last_train.loop_next.stations[0])} (loop)"
         else:
-            base += f"{last_train.stations[-1]} {last_train.end_time_repr()}"
+            base += f"{last_train.real_end} {last_train.end_time_repr()}"
         return repr(self.spec)[1:-1] + " " + base
 
     def pretty_print(self, *, with_speed: bool = False) -> None:
@@ -192,9 +192,9 @@ class ThroughTrain:
     def is_full(self) -> bool:
         """ Determine if this train is a full-distance train """
         # The criteria here is that the first and last train runs to both ends; we don't care about the middle trains
-        return self.first_train().stations[0] == self.first_train().line.direction_base_route[
+        return self.first_train().real_start == self.first_train().line.direction_base_route[
             self.first_train().direction
-        ].stations[0] and self.last_train().stations[-1] == self.last_train().line.direction_base_route[
+        ].stations[0] and self.last_train().real_end == self.last_train().line.direction_base_route[
             self.last_train().direction
         ].stations[-1]
 
@@ -233,14 +233,6 @@ class ThroughTrain:
     def end_time_repr(self) -> str:
         """ Train end time representation """
         return self.last_train().end_time_repr()
-
-    def real_end_station(self) -> str:
-        """ Get real ending station"""
-        return self.last_train().real_end_station()
-
-    def real_end_time(self, trains: Iterable[Train]) -> TimeSpec:
-        """ Train real end time """
-        return self.last_train().real_end_time(trains)
 
 
 def parse_through_train(
@@ -281,7 +273,7 @@ def parse_through_train(
 
             time_dict: dict[str, Train] = {}
             for train in candidate_list:
-                key = get_time_str(*train.arrival_time[train.stations[0]])
+                key = get_time_str(*train.arrival_time[train.real_start])
                 assert key not in time_dict, (time_dict, train, candidate_list)
                 time_dict[key] = train
             assert last_line is not None, last_line
@@ -308,7 +300,7 @@ def find_through_train(
 
 def is_through_connection(first: Train, second: Train, station: str, specs: Iterable[ThroughSpec]) -> bool:
     """ Match adjacent records of the same through vehicle, including independently parsed trains. """
-    if first.stations[-1] != station or second.stations[0] != station or \
+    if first.real_end != station or second.real_start != station or \
             first.end_time() != second.arrival_time.get(station):
         return False
     for spec in specs:

@@ -202,6 +202,9 @@ class Line:
     def route_sort_key(self, direction: str, route: list[TrainRoute]) -> tuple[int, float, int]:
         """ Key for sorting routes """
         stations = route_stations(route)[0]
+        skips = route_skip_stations(route)
+        stops = [station for station in stations if station not in skips]
+        stations = stations[stations.index(stops[0]):stations.index(stops[-1]) + 1]
         return (
             self.direction_stations(direction).index(stations[0]),
             -route_dist(
@@ -209,7 +212,7 @@ class Line:
                 self.direction_dists(direction),
                 stations, all(r.loop for r in route)
             ),
-            len(route_skip_stations(route))
+            sum(station in skips for station in stations)
         )
 
     def two_station_intervals(

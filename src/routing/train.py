@@ -39,10 +39,13 @@ class Train:
         self.routes = routes
         self.direction = self.routes[0].direction
         self.date_group = date_group
-        self.stations, end_route = route_stations(self.routes)
-        self.real_end = end_route.real_end
+        self.stations, _ = route_stations(self.routes)
         self.skip_stations = route_skip_stations(self.routes)
         self.without_timetable = route_without_timetable(self.routes)
+        stops = [s for s in self.stations if s not in self.skip_stations]
+        if len(stops) < 2:
+            raise ValueError(f"Train routes must have at least two passenger stops: {routes}")
+        self.real_start, self.real_end = stops[0], stops[-1]
         self.stopping_times: dict[str, int] = {}
         for route in routes:
             for station, stopping_time in route.stopping_times.items():
@@ -58,6 +61,14 @@ class Train:
             self.set_departure_time(station, time_spec)
         self.loop_prev: Train | None = None
         self.loop_next: Train | None = None
+        
+    def service_stations(self) -> list[str]:
+        """ Get the stations where passengers can board or alight """
+        return self.stations[self.stations.index(self.real_start):self.stations.index(self.real_end) + 1]
+    
+    def internal_skips(self) -> set[str]:
+        """ Get internal skipping stations, not counting stations outside real start-end """
+        return self.skip_stations.intersection(self.service_stations())
 
     def stopping_time(self, station: str) -> int:
         """ Return whole minutes spent at station """
@@ -82,13 +93,13 @@ class Train:
         """ Get last station in the timetable """
         if self.loop_next is not None:
             return self.loop_next.stations[0]
-        return self.stations[-1]
+        return self.real_end
 
     def last_time(self) -> TimeSpec:
         """ Train last time """
         if self.loop_next is not None:
             return self.loop_next.arrival_time[self.loop_next.stations[0]]
-        return self.arrival_time[self.stations[-1]]
+        return self.arrival_time[self.real_end]
 
     def last_time_str(self) -> str:
         """ Train last time string """
@@ -103,12 +114,12 @@ class Train:
         if self.loop_next is not None:
             return (
                 f"<{self.direction_repr()} " +
-                f"{self.line.station_full_name(self.stations[0])} {self.start_time_repr()} -> " +
+                f"{self.line.station_full_name(self.real_start)} {self.start_time_repr()} -> " +
                 f"{self.line.station_full_name(self.loop_next.stations[0])} " +
                 f"{self.loop_next.arrival_time_repr(self.loop_next.stations[0])} (loop)>"
             )
-        return f"<{self.direction_repr()} {self.line.station_full_name(self.stations[0])} {self.start_time_repr()}" + \
-            f" -> {self.line.station_full_name(self.stations[-1])} {self.end_time_repr()}>"
+        return f"<{self.direction_repr()} {self.line.station_full_name(self.real_start)} {self.start_time_repr()}" + \
+            f" -> {self.line.station_full_name(self.real_end)} {self.end_time_repr()}>"
 
     def equal_tuple(self) -> tuple:
         """ Return an equal tuple """
@@ -149,7 +160,7 @@ class Train:
 
     def start_time(self) -> TimeSpec:
         """ Train passenger departure time at the origin """
-        return self.departure_time[self.stations[0]]
+        return self.departure_time[self.real_start]
 
     def start_time_str(self) -> str:
         """ Train start time string """
@@ -161,7 +172,7 @@ class Train:
 
     def end_time(self) -> TimeSpec:
         """ Train passenger arrival time at the destination """
-        return self.arrival_time[self.stations[-1]]
+        return self.arrival_time[self.real_end]
 
     def end_time_str(self) -> str:
         """ Train end time string """
@@ -170,24 +181,6 @@ class Train:
     def end_time_repr(self) -> str:
         """ Train end time representation """
         return get_time_repr(*self.end_time())
-
-    def real_end_station(self) -> str:
-        """ Get real ending station"""
-        return self.real_end or self.stations[-1]
-
-    def real_end_time(self, trains: Iterable[Train]) -> TimeSpec:
-        """ Train real end time """
-        end_time = self.departure_time[self.stations[-1]]
-        if self.real_end is None:
-            return self.end_time()
-
-        # Calculate the minimum time between two stations
-        time_list = [
-            diff_time_tuple(train.arrival_time[self.real_end], train.departure_time[self.stations[-1]])
-            for train in trains if train.line == self.line and train.direction == self.direction and
-            self.stations[-1] in train.arrival_time and self.real_end in train.arrival_time
-        ]
-        return add_min_tuple(end_time, min(time_list))
 
     def stop_time_repr(self, station: str) -> str:
         """ Train departure time representation, retained for departure-oriented callers """
@@ -213,22 +206,22 @@ class Train:
         """ String representation with stop time on station """
         base = f"{self.line.station_full_name(station)} {self.stop_time_repr(station)}"
         if reverse:
-            if self.stations[0] != station:
-                base += f" <- {self.line.station_full_name(self.stations[0])} {self.start_time_repr()}"
+            if self.real_start != station:
+                base += f" <- {self.line.station_full_name(self.real_start)} {self.start_time_repr()}"
             if self.loop_next is not None:
                 base = f"{self.line.station_full_name(self.loop_next.stations[0])} " + \
                     f"{self.loop_next.arrival_time_repr(self.loop_next.stations[0])} <- " + base
-            elif self.stations[-1] != station:
-                base = f"{self.line.station_full_name(self.stations[-1])} {self.end_time_repr()} <- " + base
+            elif self.real_end != station:
+                base = f"{self.line.station_full_name(self.real_end)} {self.end_time_repr()} <- " + base
             return base
 
-        if self.stations[0] != station:
-            base = f"{self.line.station_full_name(self.stations[0])} {self.start_time_repr()} -> " + base
+        if self.real_start != station:
+            base = f"{self.line.station_full_name(self.real_start)} {self.start_time_repr()} -> " + base
         if self.loop_next is not None:
             base += f" -> {self.line.station_full_name(self.loop_next.stations[0])} " + \
                 self.loop_next.arrival_time_repr(self.loop_next.stations[0])
-        elif self.stations[-1] != station:
-            base += f" -> {self.line.station_full_name(self.stations[-1])} {self.end_time_repr()}"
+        elif self.real_end != station:
+            base += f" -> {self.line.station_full_name(self.real_end)} {self.end_time_repr()}"
         return base
 
     def routes_str(self) -> str:
@@ -400,26 +393,23 @@ class Train:
         """ Total distance covered """
         assert start_station is None or start_station in self.stations, (self, start_station)
         if start_station is None:
-            index = 0
+            index = self.stations.index(self.real_start)
         else:
             index = self.stations.index(start_station)
-        return route_dist(
-            self.line.direction_stations(self.direction)[index:],
-            self.line.direction_dists(self.direction)[index:],
-            self.stations[index:], self.loop_next is not None
-        )
+        return route_dist(self.line.direction_stations(self.direction), self.line.direction_dists(self.direction),
+                          self.stations[index:self.stations.index(self.real_end) + 1], self.loop_next is not None)
 
     @lru_cache
     def is_full(self) -> bool:
         """ Determine if this train is a full-distance train """
         if self.line.loop and self.loop_next is None:
             return False
-        return self.stations == self.line.direction_base_route[self.direction].stations
+        return self.service_stations() == self.line.direction_base_route[self.direction].stations
 
     @lru_cache
     def is_express(self) -> bool:
         """ Determine if this train is an express train """
-        return len(self.skip_stations) > 0
+        return len(self.internal_skips()) > 0
 
     @lru_cache
     def speed(self) -> float:
@@ -454,9 +444,9 @@ class Train:
                 continue
             arrival_repr = get_time_repr(*self.arrival_time[station])
             departure_repr = get_time_repr(*self.departure_time[station])
-            if station == self.stations[0] and self.loop_prev is None and not show_origin_arrival:
+            if station == self.real_start and self.loop_prev is None and not show_origin_arrival:
                 time_repr = departure_repr
-            elif station == self.stations[-1] and self.loop_next is None and not show_terminus_departure:
+            elif station == self.real_end and self.loop_next is None and not show_terminus_departure:
                 time_repr = arrival_repr
             else:
                 time_repr = arrival_repr if arrival_repr == departure_repr else f"{arrival_repr}–{departure_repr}"
@@ -509,7 +499,7 @@ class Train:
                 print("(passing)")
                 continue
 
-            if i > 0:
+            if station != self.real_start:
                 start_duration = diff_time(arrival_time, start_time, next_day, start_day)
                 print(f"(+{format_duration(start_duration)}, " +
                       f"+{distance_str(current_dist)})")
@@ -528,7 +518,8 @@ def assign_loop_next(
     base_route: TrainRoute, loop_start_route: TrainRoute | None = None
 ) -> dict[int, list[Train]]:
     """ Assign loop_next field for a loop line """
-    trains_all = [t for tl in trains.values() for t in tl if stations[0] in t.departure_time]
+    trains_all = [t for tl in trains.values() for t in tl
+                  if t.real_start == stations[0] and stations[0] in t.departure_time]
     trains_sorted = sorted(trains_all, key=lambda x: get_time_str(*x.arrival_time[stations[0]]))
     candidate_list: list[Train] = []
     for route_id, train_list in trains.items():
@@ -536,7 +527,7 @@ def assign_loop_next(
         loop = all(route.loop for route in route_list)
         if not loop:
             continue
-        candidate_list += train_list
+        candidate_list += [train for train in train_list if train.real_end == stations[-1]]
     for train in sorted(candidate_list, key=lambda x: get_time_str(*x.departure_time[stations[-1]])):
         last_time_day = train.departure_time[stations[-1]]
         first_time, first_day = add_min_tuple(last_time_day, loop_last_segment)
@@ -623,6 +614,10 @@ def parse_trains_stations(
 
     for train_list in trains.values():
         for train in train_list:
+            expected = set(train.stations) - train.without_timetable
+            actual = set(train.departure_time)
+            if actual != expected:
+                raise ValueError(f"Timetable coverage mismatch for {train.routes}: missing {expected - actual}, unexpected {actual - expected}")
             timed_stations = [station for station in train.stations if station in train.departure_time]
             for previous, current in zip(timed_stations[:-1], timed_stations[1:]):
                 if diff_time_tuple(train.arrival_time[current], train.departure_time[previous]) < 0:

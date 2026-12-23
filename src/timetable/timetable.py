@@ -187,24 +187,30 @@ def route_stations(routes: TrainRoute | list[TrainRoute]) -> tuple[list[str], Tr
     return stations, end_route
 
 
-def route_skip_stations(routes: TrainRoute | list[TrainRoute], skip_timetable: bool = False) -> set[str]:
+def route_skip_stations(routes: TrainRoute | list[TrainRoute]) -> set[str]:
     """ Return the skipped stations of this route """
     if isinstance(routes, TrainRoute):
         return routes.skip_stations
     stations, _ = route_stations(routes)
     skipped: set[str] = set()
     for route in routes:
-        if skip_timetable and not route.skip_timetable:
-            continue
         skipped.update(route.skip_stations)
     return {skip for skip in skipped if skip in stations}
 
 
 def route_without_timetable(routes: TrainRoute | list[TrainRoute]) -> set[str]:
     """ Return the stations of this route that does not have a timetable """
-    skip_stations = route_skip_stations(routes)
-    skip_temp = route_skip_stations(routes, True)
-    return {s for s in skip_stations if s not in skip_temp}
+    route_list = [routes] if isinstance(routes, TrainRoute) else routes
+    stations, _ = route_stations(routes)
+    requirements: dict[str, bool] = {}
+    for route in route_list:
+        for station in route.skip_stations.intersection(stations):
+            untimed = (not route.skip_timetable if isinstance(route.skip_timetable, bool)
+                       else station in route.skip_timetable)
+            if station in requirements and requirements[station] != untimed:
+                raise ValueError(f"Conflicting skipped timetable requirements at {station}: {route_list}")
+            requirements[station] = untimed
+    return {station for station, untimed in requirements.items() if untimed}
 
 
 def parse_delta(delta: list[Any]) -> list[int]:

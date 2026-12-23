@@ -59,7 +59,6 @@ def organize_loop(train_list: Sequence[Train]) -> Sequence[Segment]:
 def organize_segment(all_trains: Sequence[Train | ThroughTrain]) -> Sequence[Segment]:
     """ Organize a timetable into train segments """
     associate: list[tuple[Train | ThroughTrain, Train | ThroughTrain]] = []
-    regular_trains = [train for train in all_trains if isinstance(train, Train)]
     all_carriage_num = {train.carriage_num for train in all_trains}
     for carriage_num in all_carriage_num:
         end_station_dict: dict[tuple[str, str], list[Train | ThroughTrain]] = {}
@@ -67,7 +66,7 @@ def organize_segment(all_trains: Sequence[Train | ThroughTrain]) -> Sequence[Seg
         for train in all_trains:
             if train.carriage_num != carriage_num:
                 continue
-            end_station = train.real_end_station()
+            end_station = train.real_end if isinstance(train, Train) else train.last_train().real_end
             if isinstance(train, Train) and train.direction in train.line.end_circle_spec:
                 # find the next train directly
                 next_trains = [
@@ -85,12 +84,12 @@ def organize_segment(all_trains: Sequence[Train | ThroughTrain]) -> Sequence[Seg
             end_station_dict[end_key].append(train)
         for (operating_line, end_station), train_list in end_station_dict.items():
             arrivals = sorted(
-                [(train, train.real_end_time(regular_trains)) for train in train_list],
+                [(train, train.end_time()) for train in train_list],
                 key=lambda entry: get_time_str(*entry[1])
             )
             departures = sorted([
                 x for x in all_trains
-                if x.stations[0] == end_station and x.carriage_num == carriage_num
+                if (x.real_start if isinstance(x, Train) else x.first_train().real_start) == end_station and x.carriage_num == carriage_num
                 and working_start_line_name(x) == operating_line
                 and id(x) not in reserved_departures
             ], key=lambda x: x.start_time_str())
@@ -147,7 +146,7 @@ def total_distance(segments: Segment) -> int:
         last = segments[index - 1]
         if index > 0 and isinstance(last, Train) and isinstance(train, Train) and\
                 last.direction in last.line.end_circle_spec:
-            result += train.distance(last.real_end_station())
+            result += train.distance(last.real_end)
         else:
             result += train.distance()
     return result
@@ -173,8 +172,10 @@ def segment_repr(date_group: str, segment: Segment) -> str:
 
 def segment_duration_str(segments: Segment) -> str:
     """ String representation for the duration of segments """
-    first_str = f"{segments[0].stations[0]} {segments[0].start_time_repr()}"
-    last_str = f"{segments[-1].stations[-1]} {segments[-1].end_time_repr()}"
+    first = segments[0] if isinstance(segments[0], Train) else segments[0].first_train()
+    last = segments[-1] if isinstance(segments[-1], Train) else segments[-1].last_train()
+    first_str = f"{first.real_start} {segments[0].start_time_repr()}"
+    last_str = f"{last.real_end} {segments[-1].end_time_repr()}"
     return f"{first_str} -> ... -> {last_str}"
 
 

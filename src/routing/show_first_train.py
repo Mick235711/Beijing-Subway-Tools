@@ -27,7 +27,7 @@ def get_first_last(
     )
     if full_mode == "direction":
         filtered_full = [
-            train for train in filtered_list if train.line.direction_stations(train.direction)[-1] in train.arrival_time
+            train for train in filtered_list if train.real_end == train.line.direction_stations(train.direction)[-1]
         ]
     else:
         filtered_full = [train for train in filtered_list if train.is_full()]

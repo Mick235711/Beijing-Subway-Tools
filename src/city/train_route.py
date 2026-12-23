@@ -13,14 +13,13 @@ class TrainRoute:
     """ Represents a train route """
 
     def __init__(self, name: str, direction: str, stations: list[str],
-                 carriage_num: int = 0, loop: bool = False, real_end: str | None = None) -> None:
+                 carriage_num: int = 0, loop: bool = False) -> None:
         """ Constructor """
         self.name = name
         self.direction = direction
         self.stations = stations
-        self.real_end = real_end
         self.skip_stations: set[str] = set()
-        self.skip_timetable = False
+        self.skip_timetable: bool | list[str] = False
         self.carriage_num = carriage_num
         self.loop = loop
         self.starts_with: str | None = None
@@ -43,7 +42,9 @@ class TrainRoute:
 
     def is_express(self) -> bool:
         """ Determine if this route is an express service """
-        return len(self.skip_stations) > 0
+        stops = [s for s in self.stations if s not in self.skip_stations]
+        return bool(stops) and any(s in self.skip_stations for s in self.stations[
+            self.stations.index(stops[0]):self.stations.index(stops[-1]) + 1])
 
     def __eq__(self, other: object) -> bool:
         """ Determine equality """
@@ -51,13 +52,15 @@ class TrainRoute:
             return False
         return self.name == other.name and self.direction == other.direction and \
             self.stations == other.stations and self.skip_stations == other.skip_stations and \
-            self.carriage_num == other.carriage_num and self.stopping_times == other.stopping_times
+            self.carriage_num == other.carriage_num and self.stopping_times == other.stopping_times and \
+            self.skip_timetable == other.skip_timetable
 
     def __hash__(self) -> int:
         """ Hashing protocol """
         return hash((
             self.name, self.direction, tuple(self.stations), tuple(sorted(self.skip_stations)),
-            self.carriage_num, tuple(sorted(self.stopping_times.items()))
+            self.carriage_num, tuple(sorted(self.stopping_times.items())),
+            tuple(sorted(self.skip_timetable)) if isinstance(self.skip_timetable, list) else self.skip_timetable
         ))
 
 
@@ -67,7 +70,7 @@ def parse_train_route(direction: str, base: list[str],
                       loop: bool = False) -> TrainRoute:
     """ Parse the train_routes field """
     route_loop = spec.get("loop", loop)
-    route = TrainRoute(name, direction, base, spec.get("carriage_num", carriage_num), route_loop, spec.get("real_end"))
+    route = TrainRoute(name, direction, base, spec.get("carriage_num", carriage_num), route_loop)
     if "stations" in spec:
         route.stations = spec["stations"]
     else:
@@ -80,10 +83,24 @@ def parse_train_route(direction: str, base: list[str],
     if "skip" in spec:
         route.skip_stations = set(spec["skip"])
         assert all(ss in route.stations for ss in route.skip_stations), spec
+    if "real_start" in spec:
+        route.skip_stations.update(route.stations[:route.stations.index(spec["real_start"])])
+    if "real_end" in spec:
+        route.skip_stations.update(route.stations[route.stations.index(spec["real_end"]) + 1:])
+    stops = [s for s in route.stations if s not in route.skip_stations]
+    if len(stops) < 2:
+        raise ValueError(f"Route {name} must have at least two passenger stops")
+    for key, actual in (("real_start", stops[0]), ("real_end", stops[-1])):
+        if key in spec and spec[key] != actual:
+            print(f"Warning: {name} {key} is {spec[key]}, but skips make it {actual}")
     if "skip_timetable" in spec:
         if len(route.skip_stations) == 0:
             print("Warning: skip_timetable is set but no skip stations are defined")
         route.skip_timetable = spec["skip_timetable"]
+        if isinstance(route.skip_timetable, list) and not set(route.skip_timetable) <= route.skip_stations:
+            raise ValueError(f"Untimed stations must be skipped in route {name}")
+        if isinstance(route.skip_timetable, list):
+            route.skip_timetable = sorted(route.skip_timetable)
     if "stopping_times" in spec:
         stopping_times = spec["stopping_times"]
         assert all(type(value) is int and value >= 0 for value in stopping_times.values()), spec

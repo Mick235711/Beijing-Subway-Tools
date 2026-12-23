@@ -260,8 +260,11 @@
                             "uniqueItems": true
                         },
                         "skip_timetable": {
-                            "description": "True if skipped station still have passing time entry in the timetable",
-                            "type": "boolean",
+                            "description": "True for all passing times, false for none, or a list of skipped stations without times",
+                            "oneOf": [
+                                {"type": "boolean"},
+                                {"type": "array", "items": {"type": "string"}, "uniqueItems": true}
+                            ],
                             "default": false
                         },
                         "loop": {
@@ -275,11 +278,8 @@
                             "minItems": 1,
                             "uniqueItems": true
                         },
-                        "real_end": {
-                            "description": "This route actually runs (without passenger) to another station",
-                            "type": "string",
-                            "default": "The last station"
-                        },
+                        "real_start": {"description": "Skip all stations before this passenger stop", "type": "string"},
+                        "real_end": {"description": "Skip all stations after this passenger stop", "type": "string"},
                         "carriage_num": {
                             "description": "Number of carriages in use for this route",
                             "type": "integer"

@@ -70,11 +70,11 @@ def get_filter_train(train: Train, station: str, *, is_through: bool) -> FilterT
         tags.append("Through")
     if len(tags) > 1 and "Full" in tags:
         tags.remove("Full")
-    end_station = train.loop_next.stations[0] if train.loop_next is not None else train.stations[-1]
+    end_station = train.last_station()
     return FilterTrain(
         train=train,
         route_keys=tuple((train.direction, route.name) for route in train.routes),
-        start_station=train.stations[0],
+        start_station=train.real_start,
         end_station=end_station,
         tags=tuple(dict.fromkeys(tags)),
         departure_minute=to_minutes(*train.departure_time[station]),

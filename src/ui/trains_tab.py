@@ -392,8 +392,8 @@ def route_timeline(
                 collapsed = end - i > 1
                 next_collapsed = group_index + 1 < len(groups) and groups[group_index + 1][1] - end > 1
                 for tally_station in stations[i:end]:
-                    train_tally += len([t for t in train_list if t.stations[0] == tally_station])
-                    train_tally -= len([t for t in train_list if t.stations[-1] == tally_station])
+                    train_tally += len([t for t in train_list if t.real_start == tally_station])
+                    train_tally -= len([t for t in train_list if t.real_end == tally_station])
                 express_icon = line.station_badges[line.stations.index(station)]
                 through_end = i == len(stations) - 1 and entry_after is not None
                 through_start = i == 0 and entry_before is not None
@@ -443,8 +443,10 @@ def route_timeline(
             timeline_color = "gray-50/10" if dim else f"line-{line.index}"
             is_loop = all(r.loop for r in route)
             orig_stations = route_stations(route)[0]
-            inner_stations = orig_stations[:]
             skip_stations = route_skip_stations(route)
+            stops = [s for s in orig_stations if s not in skip_stations]
+            orig_stations = orig_stations[orig_stations.index(stops[0]):orig_stations.index(stops[-1]) + 1]
+            inner_stations = orig_stations[:]
             start_index = stations.index(inner_stations[0])
             if start_index != 0:
                 inner_stations = stations[:start_index] + inner_stations
@@ -524,6 +526,9 @@ def route_timeline(
 def get_route_type(stations: list[str], route: list[TrainRoute]) -> list[str]:
     """ Get route types """
     inner_stations, _ = route_stations(route)
+    skip_stations = route_skip_stations(route)
+    stops = [s for s in inner_stations if s not in skip_stations]
+    inner_stations = inner_stations[inner_stations.index(stops[0]):inner_stations.index(stops[-1]) + 1]
     types: list[str] = []
     if all(r.loop for r in route):
         types.append("Loop")
@@ -535,7 +540,7 @@ def get_route_type(stations: list[str], route: list[TrainRoute]) -> list[str]:
         if types[0] == "Full":
             types = types[1:]
         types = ["Middle-Start"] + types
-    if len(route_skip_stations(route)) > 0:
+    if any(s in skip_stations for s in inner_stations):
         types.append("Express")
     return types
 
@@ -552,6 +557,9 @@ def calculate_route_rows(
     for route_name, route in routes.items():
         is_loop = all(r.loop for r in route)
         inner_stations, _ = route_stations(route)
+        skips = route_skip_stations(route)
+        stops = [s for s in inner_stations if s not in skips]
+        inner_stations = inner_stations[inner_stations.index(stops[0]):inner_stations.index(stops[-1]) + 1]
         end_station = stations[0] if is_loop else inner_stations[-1]
         trains = [t for t in train_list if route_matches(route_name, t, route_mode=route_mode)]
         row = {
@@ -677,8 +685,8 @@ def calculate_train_rows(train_list: list[Train], *, train_id_dict: dict[str, Tr
         row = {
             "id": train_id,
             "id_sort": to_pinyin(train_id)[0],
-            "start_station": train.stations[0],
-            "start_station_sort": to_pinyin(train.stations[0])[0],
+            "start_station": train.real_start,
+            "start_station_sort": to_pinyin(train.real_start)[0],
             "start_time": train.start_time_str(),
             "end_station": train.last_station(),
             "end_station_sort": to_pinyin(train.last_station())[0],
@@ -686,7 +694,7 @@ def calculate_train_rows(train_list: list[Train], *, train_id_dict: dict[str, Tr
             "duration": format_duration(train.duration()),
             "duration_sort": train.duration(),
             "distance": distance_str(train.distance()),
-            "num_stations": len(train.stations) + (1 if train.loop_next is not None else 0),
+            "num_stations": len(train.service_stations()) + (1 if train.loop_next is not None else 0),
             "avg_speed": speed_str(train.speed()),
             "train_code": train.train_code(),
         }
