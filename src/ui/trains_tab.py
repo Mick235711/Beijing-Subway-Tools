@@ -369,8 +369,14 @@ def route_timeline(
     lines = {l.name: l for ls in station_lines.values() for l in ls}
     stations = line.direction_stations(direction)
     routes = get_route_table(train_list, route_mode=route_mode)
+    diagram_routes = []
+    for route in routes.values():
+        physical = route_stations(route)[0]
+        skipped_set = route_skip_stations(route)
+        stops = [station for station in physical if station not in skipped_set]
+        diagram_routes.extend([physical, physical[physical.index(stops[0]):physical.index(stops[-1]) + 1]])
     groups = diagram_station_groups(
-        stations, [route_stations(route)[0] for route in routes.values()],
+        stations, diagram_routes,
         {station for station in stations if line.station_badges[line.stations.index(station)]} if show_icon else set(),
         compact=compact
     )
@@ -445,9 +451,10 @@ def route_timeline(
             orig_stations = route_stations(route)[0]
             skip_stations = route_skip_stations(route)
             stops = [s for s in orig_stations if s not in skip_stations]
-            orig_stations = orig_stations[orig_stations.index(stops[0]):orig_stations.index(stops[-1]) + 1]
+            service_start, service_end = stops[0], stops[-1]
             inner_stations = orig_stations[:]
             start_index = stations.index(inner_stations[0])
+            service_start_index, service_end_index = stations.index(service_start), stations.index(service_end)
             if start_index != 0:
                 inner_stations = stations[:start_index] + inner_stations
             with ui.timeline(color=timeline_color).classes("w-auto"):
@@ -458,8 +465,8 @@ def route_timeline(
                     collapsed = end - i > 1
                     next_collapsed = group_index + 1 < len(groups) and groups[group_index + 1][1] - end > 1
                     express_icon = line.station_badges[line.stations.index(station)]
-                    through_end = i == len(inner_stations) - 1 and entry_after is not None
-                    through_start = i == start_index and entry_before is not None
+                    through_end = i == service_end_index and entry_after is not None
+                    through_start = i == service_start_index and entry_before is not None
                     loop_marker = line.loop and not (through_end or through_start) and (
                         (i == 0 and orig_stations[0] == stations[0] and all(r.starts_with is None for r in route)) or
                         (i == len(inner_stations) - 1 and orig_stations[-1] == stations[-1] and is_loop)
@@ -482,8 +489,13 @@ def route_timeline(
                         display_icon = express_icon if show_icon or through_end or through_start or loop_marker else None
                     with ui.timeline_entry(
                         icon=display_icon,
-                        color=("invisible" if i < start_index else None)
+                        color=(
+                            "invisible" if i < start_index else
+                            "gray-50/10" if i < service_start_index or i > service_end_index else None
+                        )
                     ).style("padding-right: 10px !important") as entry:
+                        if i == service_end_index and i < len(inner_stations) - 1:
+                            entry.classes("empty-movement-after")
                         if (through_end or through_start) and not skipped:
                             entry.classes("through-station-dot")
                             if show_icon and line.station_badges[line.stations.index(station)] is not None:

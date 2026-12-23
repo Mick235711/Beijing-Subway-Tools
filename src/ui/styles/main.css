@@ -48,6 +48,9 @@
 .train-tab-timeline-parent .q-timeline__entry--icon .q-timeline__subtitle {
     padding-top: 0 !important;
 }
+.train-tab-timeline-parent .empty-movement-after .q-timeline__dot:after {
+    background: rgb(249 250 251 / 10%) !important;
+}
 .train-tab-timeline-parent .collapsed-station-dot .q-timeline__content,
 .train-tab-timeline-parent .collapsed-station-dot .q-timeline__subtitle,
 .train-tab-timeline-parent .through-station-dot:not(.through-station-icon-row) .q-timeline__content,

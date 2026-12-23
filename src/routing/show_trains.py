@@ -4,6 +4,7 @@
 """ Print trains obtained from any city's timetable """
 
 # Libraries
+import argparse
 import sys
 from collections.abc import Sequence
 
@@ -36,8 +37,11 @@ def ask_for_train(
 
 def main() -> None:
     """ Main function """
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--show-full-movement", action="store_true", help="Show passing movements outside passenger service")
+    args = parser.parse_args()
     *_, train_list = ask_for_through_train()
-    ask_for_train(train_list, with_speed=True).pretty_print(with_speed=True)
+    ask_for_train(train_list, with_speed=True).pretty_print(with_speed=True, show_full_movement=args.show_full_movement)
 
 
 # Call main

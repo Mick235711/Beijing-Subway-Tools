@@ -159,7 +159,7 @@ class ThroughTrain:
             base += f"{last_train.real_end} {last_train.end_time_repr()}"
         return repr(self.spec)[1:-1] + " " + base
 
-    def pretty_print(self, *, with_speed: bool = False) -> None:
+    def pretty_print(self, *, with_speed: bool = False, show_full_movement: bool = False) -> None:
         """ Print the entire timetable for this train """
         duration_repr = self.duration_repr(with_speed=with_speed)
         print(f"Total: {self.line_repr()} ({duration_repr})\n")
@@ -171,6 +171,7 @@ class ThroughTrain:
                 with_speed=with_speed,
                 show_origin_arrival=index > 0,
                 show_terminus_departure=index < len(self.spec.spec) - 1,
+                show_full_movement=show_full_movement
             )
 
     @lru_cache
