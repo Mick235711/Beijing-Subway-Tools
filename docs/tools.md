@@ -304,20 +304,9 @@ Writing to /tmp/test.json5...
 
 # [`routing/`](/src/routing): Train Storing & Loop/Express Train Analyze
 ### [`show_trains.py`](/src/routing/show_trains.py): Show all trains calculated in a line
-```
-usage: show_trains.py [-h] [--show-full-movement]
-
-options:
-  -h, --help            show this help message and exit
-  --show-full-movement  Show passing movements outside passenger service
-```
-
 Show all trains passing through a station, in a specific line, direction and date group.
 Segment speed (travel speed) is also shown in the train display.
-By default, the timetable shows the passenger-service span. Pass `--show-full-movement` to include
-recorded passing stations before the passenger origin and after the passenger terminus.
-When the recorded physical movement extends beyond passenger service, a `Full:` line also shows its
-distance and endpoints. It includes duration and average speed when both endpoint times are available.
+By default, the timetable shows the full physical span of the train.
 
 Example Usage:
 <pre>
@@ -696,17 +685,8 @@ Loop #9: 2号线 内环 西直门回库车 [6B-] 积水潭 22:55 -> 西直门 23
 </pre>
 
 ### [`show_express_trains.py`](/src/routing/show_express_trains.py): Express train analyzer
-```
-usage: show_express_trains.py [-h] [--show-full-movement]
-
-options:
-  -h, --help            show this help message and exit
-  --show-full-movement  Show passing movements outside passenger service
-```
-
 This is the express train analyzer, who tries to calculate useful information on express trains.
 For example, it will output what normal train is overrun by this express train, and more.
-Pass `--show-full-movement` to include passing stations outside the passenger-service span in the train display.
 
 Example Usage:
 <pre>

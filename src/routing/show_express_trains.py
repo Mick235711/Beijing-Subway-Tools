@@ -4,7 +4,6 @@
 """ Print loop trains obtained from any city's timetable """
 
 # Libraries
-import argparse
 from collections.abc import Sequence
 
 from src.city.ask_for_city import ask_for_train_list
@@ -67,10 +66,6 @@ def find_overtaken(train: Train, train_list: list[Train]) -> list[tuple[str, str
 
 def main() -> None:
     """ Main function """
-    parser = argparse.ArgumentParser()
-    parser.add_argument("--show-full-movement", action="store_true", help="Show passing movements outside passenger service")
-    args = parser.parse_args()
-
     # Ask for an express train
     train_list = ask_for_train_list(only_express=True)
     train_list_express = [train for train in train_list if train.is_express()]
@@ -80,7 +75,7 @@ def main() -> None:
 
     # Print
     print("Train basic info:")
-    train.pretty_print(with_speed=True, show_full_movement=args.show_full_movement)
+    train.pretty_print(with_speed=True)
 
     route_base = train.service_stations()
     route_start_index = min(route_base.index(s) for s in train.internal_skips()) - 1

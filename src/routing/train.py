@@ -473,8 +473,7 @@ class Train:
         )
 
     def pretty_print(
-        self, *, with_speed: bool = False, show_origin_arrival: bool = False, show_terminus_departure: bool = False,
-        show_full_movement: bool = False
+        self, *, with_speed: bool = False, show_origin_arrival: bool = False, show_terminus_departure: bool = False
     ) -> None:
         """ Print the entire timetable for this train """
         duration_repr = self.duration_repr(with_speed=with_speed)
@@ -485,7 +484,7 @@ class Train:
         start_time, start_day = self.start_time()
         stations = self.line.direction_stations(self.direction)
         station_dists = self.line.direction_dists(self.direction)
-        display_stations = self.stations if show_full_movement else self.service_stations()
+        display_stations = self.stations
 
         # Pre-run
         reprs: list[str] = []
