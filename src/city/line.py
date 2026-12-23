@@ -284,17 +284,20 @@ class Line:
                     active.remove(token)
             return wrapped
 
-        def reference(spec: dict, *, allow_station: bool = False) -> tuple[str, int, tuple[str, ...]] | None:
+        def reference(spec: dict, *, allow_station: bool = False,
+                      allow_direction: bool = False) -> tuple[str, int, tuple[str, ...]] | None:
             """ Validate and unpack an optional timetable derivation. """
             if "derive_from" not in spec:
                 return None
             ref = spec["derive_from"]
             if not isinstance(ref, dict) or not isinstance(ref.get("name"), str) or not ref["name"] \
-                    or set(ref) - ({"name", "offset", "exclude", "station"} if allow_station else {"name", "offset", "exclude"}) \
+                    or set(ref) - ({"name", "offset", "exclude"} | ({"station"} if allow_station else set()) \
+                                   | ({"direction"} if allow_direction else set())) \
                     or type(ref.get("offset", 0)) is not int \
                     or not isinstance(ref.get("exclude", []), list) \
                     or not all(isinstance(name, str) for name in ref.get("exclude", [])) \
-                    or ("station" in ref and (not isinstance(ref["station"], str) or not ref["station"])):
+                    or any(key in ref and (not isinstance(ref[key], str) or not ref[key])
+                           for key in ("station", "direction")):
                 raise ValueError(f"Invalid timetable derive_from: {ref!r}")
             return ref["name"], ref.get("offset", 0), tuple(ref.get("exclude", []))
 
@@ -342,14 +345,16 @@ class Line:
             spec = specs[station].get(direction, {}).get(group, {})
             source = direction_source(station, direction)
             inherited = source is not None and group in direction_groups(source[0], source[1])
-            own_ref = reference(spec)
+            own_ref = reference(spec, allow_station=True, allow_direction=True)
             if inherited and own_ref:
                 raise ValueError(f"Nested derive_from on inherited date group: {station}/{direction}/{group}")
             if inherited:
                 assert source is not None, source
                 source_group = (source[0], source[1], group, source[2], source[3])
             elif own_ref:
-                source_group = (station, direction, own_ref[0], own_ref[1], own_ref[2])
+                source_group = (spec["derive_from"].get("station", station),
+                                spec["derive_from"].get("direction", direction),
+                                own_ref[0], own_ref[1], own_ref[2])
             else:
                 source_group = None
             if source_group is None and "schedule" not in spec:

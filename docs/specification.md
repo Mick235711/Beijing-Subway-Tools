@@ -121,9 +121,11 @@ The date groups for a line are specified under `date_groups.<group_name>`.
 | until   | No       | string<br>("yyyy-mm-dd") | Forever                 | The ending date of this group.                                                                                         |
 
 ## Schedule Specification Format
-At a station, direction, or date group, `derive_from: {name: "...", offset: N}` copies the source timetable. `name` is required; `offset` is an optional integer number of minutes (default 0, negative values are allowed). At station level the name is another station on this line; at direction level it is another direction at the same station; at date group level it is another date group at the same station and direction.
+At a station, direction, or date group, `derive_from: {name: "...", offset: N}` copies the source timetable. `name` is required; `offset` is an optional integer number of minutes (default 0, negative values are allowed). At station level the name is another station on this line; at direction level it is another direction; at date group level it is another date group.
 
 A direction-level reference may also specify `station` to select a direction at another station on the same line, for example `derive_from: {station: "园博园", name: "西南行", offset: 2}`.
+
+A date-group reference may specify `station` and `direction` to select the source on the same line. Each defaults to the destination's station or direction when omitted.
 
 At any level, `exclude` may list source route names. A source train is not inherited if any of its routes has a listed name; trains in the destination's own `schedule` are unaffected. For example, `derive_from: {station: "古城", name: "西行", offset: 5, exclude: ["古城回库车"]}` omits all trains assigned to `古城回库车`, including trains with multiple routes.
 

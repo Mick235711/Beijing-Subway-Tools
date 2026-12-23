@@ -36,6 +36,18 @@
             "required": ["name"],
             "additionalProperties": false
         },
+        "group_timetable_derivation": {
+            "type": "object",
+            "properties": {
+                "name": {"type": "string", "minLength": 1},
+                "station": {"type": "string", "minLength": 1},
+                "direction": {"type": "string", "minLength": 1},
+                "offset": {"type": "integer", "default": 0},
+                "exclude": {"type": "array", "items": {"type": "string"}}
+            },
+            "required": ["name"],
+            "additionalProperties": false
+        },
         "direction_timetable_derivation": {
             "type": "object",
             "properties": {
@@ -353,7 +365,7 @@
                         "description": "Data on the train schedule for this date group",
                         "type": "object",
                         "properties": {
-                            "derive_from": {"$ref": "#/$defs/timetable_derivation"},
+                            "derive_from": {"$ref": "#/$defs/group_timetable_derivation"},
                             "schedule": {
                                 "type": "array",
                                 "items": {
