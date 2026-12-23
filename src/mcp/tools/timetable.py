@@ -18,6 +18,8 @@ from src.timetable.print_timetable import in_route
 
 def _resolve_station(city: City, station_name: str) -> str | None:
     """ Resolve a station name to a canonical station name """
+    if station_name in city.station_lines:
+        return station_name
     candidates = fuzzy_match(station_name, city.station_lines.keys())
     return candidates[0] if candidates else None
 
@@ -136,13 +138,15 @@ def get_station_timetable(
 
             trains = train_dict[l_name][d][target_date_group]
 
-            trains_at_station = [t for t in trains if station_key in t.departure_time]
+            trains_at_station = [
+                t for t in trains if station_key in t.departure_time and station_key not in t.skip_stations
+            ]
             trains_at_station.sort(key=lambda t: get_time_str(*t.departure_time[station_key]))
             last_train_obj = trains_at_station[-1] if trains_at_station else None
 
             valid_trains: list[dict[str, Any]] = []
             for train in trains:
-                if station_key not in train.departure_time:
+                if station_key not in train.departure_time or station_key in train.skip_stations:
                     continue
 
                 if not in_route(train.routes, include_routes=set(include_routes) if include_routes else None, exclude_routes=set(exclude_routes) if exclude_routes else None):

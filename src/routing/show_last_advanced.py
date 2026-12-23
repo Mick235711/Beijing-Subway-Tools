@@ -41,7 +41,7 @@ def get_train_list(station: str, line: Line, direction: str, cur_date: date, *,
         for train in inner_list:
             if station not in train.arrival_time or station in train.skip_stations:
                 continue
-            if full_mode == "direction" and line.direction_stations(direction)[-1] not in train.arrival_time:
+            if full_mode == "direction" and train.real_end != line.direction_stations(direction)[-1]:
                 continue
             if full_mode == "true_full" and not train.is_full():
                 continue
@@ -97,9 +97,9 @@ def analyze_transfer(
             pre_train = train_list[0]
         else:
             pre_train = max([
-                train for train in train_list if base_station in train.arrival_time_virtual(
-                    station
-                ) and feasible(train, new_train, train.arrival_time_virtual(station)[base_station]) and
+                train for train in train_list if base_station in train.arrival_time_virtual(station) and
+                (base_station == station or train.can_reach(station, base_station)) and
+                feasible(train, new_train, train.arrival_time_virtual(station)[base_station]) and
                 (not options.this_full_only or train.is_full())
             ], key=lambda t: get_time_str(*t.arrival_time_virtual(station)[base_station]), default=None)
         temp[i] = (new_direction, pre_train)
@@ -150,10 +150,13 @@ def output_line_advanced(
         stations = all_stations[index:]
         if line.loop:
             stations += all_stations[:index]
+        stations = [s for s in stations if any(
+            s == station or train.can_reach(station, s) for train in train_list
+        )]
         data_assoc = {s: (line, direction, train_list) for s in stations}
     else:
         station_opt = None
-        stations = [s for s in data.stations if s not in data.without_timetable]
+        stations = [s for s in data.stations if s not in data.without_timetable and s not in data.skip_stations]
         if isinstance(data, Train):
             data_assoc = {s: (data.line, data.direction, [data]) for s in stations}
         else:
@@ -265,7 +268,7 @@ def output_line_advanced(
         station, line, direction = data
         print(f"\n{line.full_name()} - {direction}:")
     else:
-        station = data.stations[0]
+        station = data.real_start if isinstance(data, Train) else data.first_train().real_start
         print(f"\n{data.line_repr()} ({data.duration_repr(with_speed=True)})\n")
 
     # Calculate max length for each section

@@ -596,7 +596,8 @@ def get_train_repr(
 
     with ui.element("div").classes("inline-flex flex-wrap items-center leading-tight gap-x-1"):
         get_station_badge(
-            stations[0], None if first_train is None else first_train.line,
+            stations[0] if isinstance(train, tuple) or first_train is None else first_train.real_start,
+            None if first_train is None else first_train.line,
             show_badges=False, show_line_badges=False
         )
         ui.label(start_repr)
@@ -606,7 +607,7 @@ def get_train_repr(
                 inner_train = trains[inner_line[0].name]
                 ui.icon("arrow_right_alt")
                 get_station_badge(
-                    inner_train.stations[0], [prev_line[0], inner_train.line],
+                    inner_train.real_start, [prev_line[0], inner_train.line],
                     show_badges=False, show_line_badges=False
                 )
                 ui.label(inner_train.start_time_repr())
@@ -617,7 +618,8 @@ def get_train_repr(
             else "arrow_right_alt"
         )
         get_station_badge(
-            stations[-1], None if last_train is None else last_train.line,
+            stations[-1] if isinstance(train, tuple) or last_train is None or last_train.loop_next is not None
+            else last_train.real_end, None if last_train is None else last_train.line,
             show_badges=False, show_line_badges=False
         )
         ui.label(

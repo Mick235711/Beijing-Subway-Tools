@@ -341,6 +341,10 @@ def train_chart_data(
                 else:
                     result_dict[line_name][key] += train.line.total_distance(train.direction)
 
+        if not line_minutes:
+            del result_dict[line_name]
+            continue
+
         # Fill 0 for all other times
         start_min = to_minutes(*parse_time(min(line_minutes)))
         end_min = to_minutes(*parse_time(max(line_minutes)))
@@ -394,7 +398,7 @@ def display_train_chart(city: City, *, data: StatsData | None = None) -> None:
             train_chart.options["yAxis"]["name"] = "Portion"
         if other_time is not None:
             time_key = get_time_str(*other_time)
-            distance_div = {l.name: dataset[l.name].get(time_key, 0) for l in city.lines.values()}
+            distance_div = {l.name: dataset.get(l.name, {}).get(time_key, 0) for l in city.lines.values()}
             total_distance = total_data.get(time_key, 0)
         elif per_km:
             distance_div = {l.name: l.total_distance() / 1000 for l in city.lines.values()}
@@ -429,7 +433,7 @@ def display_train_chart(city: City, *, data: StatsData | None = None) -> None:
                         dimensions, key=make_marker_key(line_name)
                     ) + ")"}],
                     "label": mark_point_label
-                } if max_marker else None
+                } if max_marker and dimensions else None
             } for line_name, data_dict in sorted(dataset.items(), key=lambda x: city.lines[x[0]].index)
         ] + [{
             "name": "Total",
@@ -443,7 +447,7 @@ def display_train_chart(city: City, *, data: StatsData | None = None) -> None:
                     dimensions, key=lambda t: sum(data_dict.get(t, 0) for data_dict in dataset.values())
                 ) + ")"}],
                 "label": mark_point_label
-            } if max_marker else None
+            } if max_marker and dimensions else None
         }]
         train_chart.update()
 
@@ -513,7 +517,8 @@ def display_train_chart(city: City, *, data: StatsData | None = None) -> None:
                        any(t in data_dict for data_dict in inner_dataset.values())
                 }
                 inner_dataset = {line_name: {
-                    k: (zero_div(dataset2[line_name].get(k, 0), v) if reversing else zero_div(v, dataset2[line_name].get(k, 0)))
+                    k: (zero_div(dataset2.get(line_name, {}).get(k, 0), v) if reversing
+                        else zero_div(v, dataset2.get(line_name, {}).get(k, 0)))
                     for k, v in inner.items()
                 } for line_name, inner in inner_dataset.items()}
             else:
@@ -660,14 +665,15 @@ def speed_graph_data(
     """ Return the graph dataset for speed-related statistics. Returns line -> (cnt, metric, avg speed) """
     result_dict: dict[str, tuple[int, float, float]] = {}
     for line_name, train_list in train_dict.items():
+        selected_trains = [t for t in train_list if not full_only or t.is_full()]
+        if not selected_trains:
+            continue
         line = city.lines[line_name]
         if view_metric == "avg_dist":
             metric = line.total_distance() / 1000 / (len(line.stations) - (0 if line.loop else 1))
         else:
             metric = line.total_distance() / 1000
-        result_dict[line_name] = (len(train_list), metric, average(
-            t.speed() for t in train_list if not full_only or t.is_full()
-        ))
+        result_dict[line_name] = (len(selected_trains), metric, average(t.speed() for t in selected_trains))
     return result_dict
 
 
@@ -694,7 +700,7 @@ def display_speed_graph(city: City, *, data: StatsData | None = None) -> None:
         if view_metric == "avg_dist":
             total_metric = 0 if total_cnt == 0 else sum(x[1] * x[0] for x in dataset.values()) / total_cnt
         else:
-            total_metric = average(x[1] for x in dataset.values())
+            total_metric = average((x[1] for x in dataset.values()), allow_empty=True)
         total_value = 0 if total_cnt == 0 else sum(x[2] * x[0] for x in dataset.values()) / total_cnt
         speed_graph.options["series"] = [
             {
