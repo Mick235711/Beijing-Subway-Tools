@@ -40,11 +40,18 @@ class TrainRoute:
         """ Get a simple directional string representation """
         return f"[{self.direction}] {self.name}"
 
+    def internal_skips(self) -> set[str]:
+        """ Return skips between the first and last passenger stops """
+        stops = [s for s in self.stations if s not in self.skip_stations]
+        if not stops:
+            return set()
+        return self.skip_stations.intersection(self.stations[
+            self.stations.index(stops[0]):self.stations.index(stops[-1]) + 1
+        ])
+
     def is_express(self) -> bool:
         """ Determine if this route is an express service """
-        stops = [s for s in self.stations if s not in self.skip_stations]
-        return bool(stops) and any(s in self.skip_stations for s in self.stations[
-            self.stations.index(stops[0]):self.stations.index(stops[-1]) + 1])
+        return bool(self.internal_skips())
 
     def __eq__(self, other: object) -> bool:
         """ Determine equality """

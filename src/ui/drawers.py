@@ -281,6 +281,10 @@ def line_timeline(city: City, line: Line, direction: str, *, show_tally: bool, s
     if line.loop:
         stations.append(stations[0])
     virtual_dict = get_virtual_dict(city, AVAILABLE_LINES)
+    express_skips = {
+        station for route in line.train_routes[direction].values()
+        for station in route.internal_skips()
+    } if show_skips else set()
 
     tally = 0
     with ui.timeline(side="right", color=f"line-{line.index}", layout=("comfortable" if show_tally else "dense")):
@@ -288,10 +292,8 @@ def line_timeline(city: City, line: Line, direction: str, *, show_tally: bool, s
             if i > 0:
                 tally += dists[i - 1]
             express_icon = line.station_badges[line.stations.index(station)]
-            if show_skips:
-                for route in line.train_routes[direction].values():
-                    if station in route.skip_stations:
-                        express_icon = "keyboard_double_arrow_down"
+            if station in express_skips:
+                express_icon = "keyboard_double_arrow_down"
 
             with ui.timeline_entry(
                 subtitle=(None if not show_tally or i == 0 else distance_str(tally)),
@@ -703,7 +705,7 @@ def train_drawer(
         )
         speed = segment_speed(distance, duration)
         op_speed = segment_speed(distance, duration - total_outside)
-        is_express = any(t.is_express() for _, t in full_train[1] if isinstance(t, Train))
+        has_skipped_stations = any(station in skip_stations for station in stations)
         num_lines = (
             full_train[2].actual_changes if full_train[2].actual_changes is not None
             else total_transfer(full_train[1], through_dict=through_dict)
@@ -720,7 +722,10 @@ def train_drawer(
         duration = full_train.duration()
         speed = full_train.speed()
         total_outside, total_waiting, op_speed = 0, 0, 0
-        is_express = full_train.is_express()
+        if isinstance(full_train, Train):
+            has_skipped_stations = bool(full_train.skip_stations)
+        else:
+            has_skipped_stations = any(t.skip_stations for t in full_train.trains.values())
         num_lines = 0
 
     with ui.tab_panels(tabs, value=info_tab).classes("w-full h-full"):
@@ -807,7 +812,7 @@ def train_drawer(
                         on_change=lambda v: train_timeline.refresh(interval_metric=v.value)
                     ).classes("flex-1")
                     select_opt = {"all": "All"}
-                    if is_express:
+                    if has_skipped_stations:
                         select_opt["stop"] = "Stopping"
                     if is_route:
                         select_opt["none"] = "None"

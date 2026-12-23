@@ -74,7 +74,7 @@
             "环行": {},
             "宋家庄回库车": {ends_with: "宋家庄"},
             "成寿寺出库车": {starts_with: "成寿寺"},
-            "双井始发空车": {starts_with: "双井"},
+            "双井始发空车": {real_start: "双井", starts_with: "成寿寺"},
             "巴沟出库车": {starts_with: "巴沟"},
             "巴沟回库车": {ends_with: "巴沟"},
             "车道沟回库车": {ends_with: "车道沟"}
