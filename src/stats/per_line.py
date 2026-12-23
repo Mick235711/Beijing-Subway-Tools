@@ -17,6 +17,11 @@ def get_segment_data(train_date_set: set[tuple[str, Train]], *, sort_by: Segment
     train_set = {x[1] for x in train_date_set}
     line = list(train_set)[0].line
     segments = get_all_segments({line.name: line}, list(train_set))[line.name]
+    if sort_by == "duration":
+        estimates = sum(segment[0].physical_times()[0] is None or segment[-1].physical_times()[1] is None
+                        for segment in segments)
+        if estimates:
+            print(f"{line.full_name()}: {estimates} chain durations use passenger endpoint estimates")
     return sequence_data(
         segments, key=lambda x: (
             sort_segment(x, sort_by=sort_by) / 1000 if sort_by == "distance" else sort_segment(x, sort_by=sort_by)

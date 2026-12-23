@@ -125,15 +125,9 @@ class Train:
 
     def __repr__(self) -> str:
         """ Get string representation """
-        if self.loop_next is not None:
-            return (
-                f"<{self.direction_repr()} " +
-                f"{self.line.station_full_name(self.real_start)} {self.start_time_repr()} -> " +
-                f"{self.line.station_full_name(self.loop_next.stations[0])} " +
-                f"{self.loop_next.arrival_time_repr(self.loop_next.stations[0])} (loop)>"
-            )
         return f"<{self.direction_repr()} {self.line.station_full_name(self.real_start)} {self.start_time_repr()}" + \
-            f" -> {self.line.station_full_name(self.real_end)} {self.end_time_repr()}>"
+            f" -> {self.line.station_full_name(self.last_station())} {self.last_time_repr()}" +\
+            (" (loop)" if self.loop_next is not None else "") + ">"
 
     def equal_tuple(self) -> tuple:
         """ Return an equal tuple """
@@ -171,6 +165,14 @@ class Train:
     def train_formal_name(self) -> str:
         """ Formal name for a train """
         return self.line.carriage_type.train_formal_name(self.carriage_num)
+
+    def first_train(self) -> Train:
+        """ Return first train (for consistency) """
+        return self
+
+    def last_train(self) -> Train:
+        """ Return last train (for consistency) """
+        return self
 
     def start_time(self) -> TimeSpec:
         """ Train passenger departure time at the origin """
@@ -441,11 +443,12 @@ class Train:
         """ Determine whether the physical route extends beyond passenger service """
         return self.stations[0] != self.real_start or self.stations[-1] != self.real_end
 
-    def physical_distance(self) -> int:
+    def physical_distance(self, start_station: str | None = None) -> int:
         """ Return the distance of the physical route """
+        start_index = 0 if start_station is None else self.stations.index(start_station)
         return route_dist(
             self.line.direction_stations(self.direction), self.line.direction_dists(self.direction),
-            self.stations, self.loop_next is not None
+            self.stations[start_index:], self.loop_next is not None
         )
 
     def physical_intervals(self) -> int:

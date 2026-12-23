@@ -13,7 +13,7 @@ from src.city.ask_for_city import ask_for_through_train
 from src.city.date_group import DateGroup
 from src.city.line import Line
 from src.city.through_spec import ThroughSpec
-from src.common.common import complete_pinyin, suffix_s, diff_time_tuple, format_duration, distance_str, get_time_str, \
+from src.common.common import complete_pinyin, suffix_s, diff_time_tuple, format_duration, distance_str, get_time_str, get_time_repr, \
     TimeSpec
 from src.routing.through_train import ThroughTrain, parse_through_train
 from src.routing.train import Train, parse_all_trains
@@ -24,80 +24,73 @@ MIN_TURNAROUND_MINUTES = 2
 MAX_TURNAROUND_MINUTES = 15
 
 
-def working_start_line_name(train: Train | ThroughTrain) -> str:
-    """Return the line whose rolling stock operates at the start of a working."""
-    if isinstance(train, ThroughTrain):
-        return train.first_train().line.name
-    return train.line.name
-
-
-def working_end_line_name(train: Train | ThroughTrain) -> str:
-    """Return the line whose rolling stock operates at the end of a working."""
-    if isinstance(train, ThroughTrain):
-        return train.last_train().line.name
-    return train.line.name
-
-
-def organize_loop(train_list: Sequence[Train]) -> Sequence[Segment]:
-    """ Organize a timetable into train loops """
-    train_initial = [train for train in train_list if train.loop_prev is None]
-    visited = set(train_initial)
-    loop_dict = [[train] for train in train_initial]
-    for i in range(len(loop_dict)):
-        train = loop_dict[i][0]
-        while train.loop_next is not None:
-            train = train.loop_next
-            visited.add(train)
-            loop_dict[i].append(train)
-    assert len(visited) == len(train_list), (
-        [train for train in train_list if train not in visited],
-        [train for train in visited if train not in train_list]
-    )
-    return loop_dict
-
-
-def organize_segment(all_trains: Sequence[Train | ThroughTrain]) -> Sequence[Segment]:
+def organize_segment(
+    all_trains: Sequence[Train | ThroughTrain], *, preserve_loop_links: bool = False
+) -> Sequence[Segment]:
     """ Organize a timetable into train segments """
     associate: list[tuple[Train | ThroughTrain, Train | ThroughTrain]] = []
+    reserved_arrivals: set[int] = set()
+    reserved_departures: set[int] = set()
+    if preserve_loop_links:
+        included = {id(train) for train in all_trains}
+        for train in all_trains:
+            if not isinstance(train, Train) or train.loop_next is None or id(train.loop_next) not in included:
+                continue
+            next_train = train.loop_next
+            if (
+                train.last_train().last_station() == next_train.first_train().stations[0] and
+                train.physical_times()[1] is not None and next_train.physical_times()[0] is not None
+            ):
+                associate.append((train, next_train))
+                reserved_arrivals.add(id(train))
+                reserved_departures.add(id(next_train))
     all_carriage_num = {train.carriage_num for train in all_trains}
     for carriage_num in all_carriage_num:
         end_station_dict: dict[tuple[str, str], list[Train | ThroughTrain]] = {}
-        reserved_departures: set[int] = set()
         for train in all_trains:
-            if train.carriage_num != carriage_num:
+            if train.carriage_num != carriage_num or id(train) in reserved_arrivals:
                 continue
-            end_station = train.real_end if isinstance(train, Train) else train.last_train().real_end
+            last = train.last_train()
+            end_station = last.last_station() if last.loop_next is not None else last.stations[-1]
+            end_time = train.physical_times()[1]
+            if end_time is None:
+                continue
             if isinstance(train, Train) and train.direction in train.line.end_circle_spec:
-                # find the next train directly
+                # Handle end loop lines correctly
                 next_trains = [
                     t for t in all_trains
                     if isinstance(t, Train) and t.line.name == train.line.name and t.direction != train.direction
-                    and t.arrival_time[end_station] == train.arrival_time[end_station]
+                    and t.carriage_num == carriage_num and id(t) not in reserved_departures
+                    and t.physical_times()[0] is not None and end_station in t.stations
+                    and t.stations[0] in train.stations
+                    and train.arrival_time.get(t.stations[0]) is not None
+                    and train.arrival_time.get(t.stations[0]) == t.arrival_time.get(t.stations[0])
+                    and t.arrival_time.get(end_station) == end_time
                 ]
-                assert len(next_trains) == 1, (train, next_trains)
-                associate.append((train, next_trains[0]))
-                reserved_departures.add(id(next_trains[0]))
-                continue
-            end_key = (working_end_line_name(train), end_station)
+                if len(next_trains) == 1:
+                    associate.append((train, next_trains[0]))
+                    reserved_departures.add(id(next_trains[0]))
+                    continue
+            end_key = (train.last_train().line.name, end_station)
             if end_key not in end_station_dict:
                 end_station_dict[end_key] = []
             end_station_dict[end_key].append(train)
         for (operating_line, end_station), train_list in end_station_dict.items():
             arrivals = sorted(
-                [(train, train.end_time()) for train in train_list],
+                [(train, end_time) for train in train_list if (end_time := train.physical_times()[1]) is not None],
                 key=lambda entry: get_time_str(*entry[1])
             )
             departures = sorted([
-                x for x in all_trains
-                if (x.real_start if isinstance(x, Train) else x.first_train().real_start) == end_station and x.carriage_num == carriage_num
-                and working_start_line_name(x) == operating_line
+                (x, start_time) for x in all_trains
+                if x.first_train().stations[0] == end_station and x.carriage_num == carriage_num
+                and x.first_train().line.name == operating_line
                 and id(x) not in reserved_departures
-            ], key=lambda x: x.start_time_str())
+                and (start_time := x.physical_times()[0]) is not None
+            ], key=lambda x: get_time_str(*x[1]))
 
             pending_arrivals = deque[tuple[Train | ThroughTrain, TimeSpec]]()
             arrival_index = 0
-            for departure in departures:
-                start_time = departure.start_time()
+            for departure, start_time in departures:
                 while arrival_index < len(arrivals):
                     train, end_time = arrivals[arrival_index]
                     if diff_time_tuple(start_time, end_time) < MIN_TURNAROUND_MINUTES:
@@ -116,7 +109,7 @@ def organize_segment(all_trains: Sequence[Train | ThroughTrain]) -> Sequence[Seg
 
     # Reassemble loop_dict
     loop_dict: list[list[Train | ThroughTrain]] = []
-    associate = sorted(associate, key=lambda x: x[0].start_time_str())
+    associate = sorted(associate, key=lambda x: get_time_str(*(x[0].physical_times()[0] or x[0].start_time())))
     for cur1, cur2 in associate:
         for entry in loop_dict:
             if entry[-1] == cur1:
@@ -131,12 +124,16 @@ def organize_segment(all_trains: Sequence[Train | ThroughTrain]) -> Sequence[Seg
         if id(train) not in used_trains:
             loop_dict.append([train])
 
-    return sorted(loop_dict, key=lambda segment: segment[0].start_time_str())
+    return sorted(loop_dict, key=lambda segment: get_time_str(
+        *(segment[0].physical_times()[0] or segment[0].start_time())
+    ))
 
 
 def total_duration(segments: Segment) -> int:
     """ Get total duration of segments """
-    return diff_time_tuple(segments[-1].end_time(), segments[0].start_time())
+    start = segments[0].physical_times()[0] or segments[0].start_time()
+    end = segments[-1].physical_times()[1] or segments[-1].end_time()
+    return diff_time_tuple(end, start)
 
 
 def total_distance(segments: Segment) -> int:
@@ -146,16 +143,20 @@ def total_distance(segments: Segment) -> int:
         last = segments[index - 1]
         if index > 0 and isinstance(last, Train) and isinstance(train, Train) and\
                 last.direction in last.line.end_circle_spec:
-            result += train.distance(last.real_end)
+            last_station = last.last_station() if last.loop_next is not None else last.stations[-1]
+            result += train.physical_distance(last_station)
         else:
-            result += train.distance()
+            result += train.physical_distance()
     return result
 
 
 def segment_str(segments: Segment, is_loop: bool = False) -> str:
     """ String representation for segments """
+    duration_repr = format_duration(total_duration(segments))
+    if segments[0].physical_times()[0] is None or segments[-1].physical_times()[1] is None:
+        duration_repr += " (estimated)"
     return suffix_s("loop" if is_loop else "segment", len(segments)) + \
-        f", {format_duration(total_duration(segments))}, {distance_str(total_distance(segments))}"
+        f", {duration_repr}, {distance_str(total_distance(segments))}"
 
 
 def segment_repr(date_group: str, segment: Segment) -> str:
@@ -172,10 +173,20 @@ def segment_repr(date_group: str, segment: Segment) -> str:
 
 def segment_duration_str(segments: Segment) -> str:
     """ String representation for the duration of segments """
-    first = segments[0] if isinstance(segments[0], Train) else segments[0].first_train()
-    last = segments[-1] if isinstance(segments[-1], Train) else segments[-1].last_train()
-    first_str = f"{first.real_start} {segments[0].start_time_repr()}"
-    last_str = f"{last.real_end} {segments[-1].end_time_repr()}"
+    first = segments[0].first_train()
+    last = segments[-1].last_train()
+    start, end = segments[0].physical_times()[0], segments[-1].physical_times()[1]
+    last_station = last.last_station() if last.loop_next is not None else last.stations[-1]
+    if start is None:
+        first_str = (f"{first.line.station_full_name(first.stations[0])} --:-- -> " +
+                     f"{first.line.station_full_name(first.real_start)} {first.start_time_repr()}")
+    else:
+        first_str = f"{first.line.station_full_name(first.stations[0])} {get_time_repr(*start)}"
+    if end is None:
+        last_str = (f"{last.line.station_full_name(last.last_station())} {last.last_time_repr()} -> " +
+                    f"{last.line.station_full_name(last_station)} --:--")
+    else:
+        last_str = f"{last.line.station_full_name(last_station)} {get_time_repr(*end)}"
     return f"{first_str} -> ... -> {last_str}"
 
 
@@ -225,7 +236,7 @@ def get_all_segments(
         if lines[line].loop:
             result[line] = []
             for direction, train_list in line_dict.items():
-                result[line] += organize_loop(train_list)
+                result[line] += organize_segment(train_list, preserve_loop_links=True)
         else:
             result[line] = list(organize_segment([train for trains in line_dict.values() for train in trains]))
 
@@ -383,6 +394,8 @@ def main() -> None:
     for i, train in enumerate(result_loop):
         duration_repr = train.duration_repr(with_speed=True)
         print(("Loop" if is_loop else "Segment") + f" #{i + 1}: {train.line_repr()} ({duration_repr})")
+        if train.has_physical_extension():
+            print("  " + train.physical_summary())
 
 
 # Call main
