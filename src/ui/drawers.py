@@ -695,6 +695,7 @@ def train_drawer(
         info_tab = ui.tab("Info")
         timetable_tab = ui.tab("Timetable")
 
+    physical = None
     if isinstance(full_train, tuple):
         skip_stations = [ss for _, t in full_train[1] if isinstance(t, Train) for ss in t.skip_stations]
         num_stations = len([s for s in stations if s not in skip_stations]) - 1
@@ -714,15 +715,16 @@ def train_drawer(
         )
     else:
         if isinstance(full_train, Train):
-            skip_stations = list(full_train.internal_skips())
+            skip_stations = list(full_train.skip_stations)
             num_stations = len(full_train.service_stations()) - len(full_train.internal_skips())
         else:
-            skip_stations = [s for t in full_train.trains.values() for s in t.internal_skips()]
+            skip_stations = [s for t in full_train.trains.values() for s in t.skip_stations]
             num_stations = sum(len(t.service_stations()) - len(t.internal_skips())
                                for t in full_train.trains.values()) - len(full_train.trains) + 1
         distance = full_train.distance()
         duration = full_train.duration()
         speed = full_train.speed()
+        physical = full_train if full_train.has_physical_extension() else None
         total_outside, total_waiting, op_speed = 0, 0, 0
         if isinstance(full_train, Train):
             has_skipped_stations = bool(full_train.skip_stations)
@@ -730,6 +732,7 @@ def train_drawer(
             has_skipped_stations = any(t.skip_stations for t in full_train.trains.values())
         num_lines = 0
 
+    physical_duration = None if physical is None else physical.physical_duration()
     with ui.tab_panels(tabs, value=info_tab).classes("w-full h-full"):
         with ui.tab_panel(info_tab).classes("p-1"):
             with ui.grid(rows=(3 if is_route else 4), columns=2).classes("w-full"):
@@ -738,6 +741,8 @@ def train_drawer(
                     with ui.card_section().classes("p-0"):
                         ui.label("Distance").classes(CARD_CAPTION)
                         ui.label(distance_str(distance)).classes(CARD_TEXT)
+                        if physical is not None:
+                            ui.label(f"Full: {distance_str(physical.physical_distance())}")
                 with ui.card().classes("q-pa-sm"):
                     with ui.card_section().classes("p-0"):
                         ui.label("Stations").classes(CARD_CAPTION)
@@ -749,6 +754,8 @@ def train_drawer(
                     with ui.card_section().classes("p-0"):
                         ui.label("Duration").classes(CARD_CAPTION)
                         ui.label(format_duration(duration)).classes(CARD_TEXT)
+                        if physical is not None and physical_duration is not None:
+                            ui.label(f"Full: {format_duration(physical_duration)}")
                 with ui.card().classes("q-pa-sm"):
                     if isinstance(full_train, tuple):
                         have_dist, _, sum_walking, sum_stairs = total_transfer_duration(
@@ -772,12 +779,16 @@ def train_drawer(
                         with ui.card_section().classes("p-0"):
                             ui.label("Average Distance").classes(CARD_CAPTION)
                             ui.label(distance_str(avg_dist)).classes(CARD_TEXT)
+                            if physical is not None:
+                                ui.label(f"Full: {distance_str(zero_div(physical.physical_distance(), physical.physical_intervals()))}")
                 with ui.card().classes("col-span-2 q-pa-sm"):
                     if is_route:
                         ui.tooltip("Operation speed: " + speed_str(op_speed))
                     with ui.card_section().classes("p-0"):
                         ui.label("Average Speed").classes(CARD_CAPTION)
                         ui.label(speed_str(speed)).classes(CARD_TEXT)
+                        if physical is not None and physical_duration is not None:
+                            ui.label(f"Full: {speed_str(segment_speed(physical.physical_distance(), physical_duration))}")
                         if is_route:
                             transfer_text = f"Waiting: {format_duration(total_waiting)}"
                             if total_outside > total_waiting:
@@ -1174,9 +1185,10 @@ def train_timeline(
                             next_key = (next_station, next_key_lt[2].name if isinstance(next_key_lt, tuple) else None)
                             j += 1
                             interval_num_sta += 1
-                        assert not timeline_station_skipped(next_station, next_key_lt), (
-                            train, stations, next_station
-                        )
+                        if timeline_station_skipped(next_station, next_key_lt):
+                            next_station, next_key_lt, next_time = stations[i + 1]
+                            next_key = (next_station, next_key_lt[2].name if isinstance(next_key_lt, tuple) else None)
+                            interval_num_sta = 1
                     transfer_time_value = transfer_time_dict.get(next_key)
                 if next_time is None or arrival_time is None:
                     interval_num_sta = None

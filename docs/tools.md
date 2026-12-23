@@ -316,6 +316,8 @@ Show all trains passing through a station, in a specific line, direction and dat
 Segment speed (travel speed) is also shown in the train display.
 By default, the timetable shows the passenger-service span. Pass `--show-full-movement` to include
 recorded passing stations before the passenger origin and after the passenger terminus.
+When the recorded physical movement extends beyond passenger service, a `Full:` line also shows its
+distance and endpoints. It includes duration and average speed when both endpoint times are available.
 
 Example Usage:
 <pre>

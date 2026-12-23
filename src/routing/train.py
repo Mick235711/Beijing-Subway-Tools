@@ -22,6 +22,20 @@ _PARSE_LOCK = threading.RLock()
 V = TypeVar("V")
 
 
+def format_physical_summary(start: str, end: str, distance: int,
+                            times: tuple[TimeSpec | None, TimeSpec | None]) -> str:
+    """ Format physical endpoints and available movement metrics """
+    start_time, end_time = times
+    distance_repr = f"{distance / 1000:.2f}km"
+    if start_time is None or end_time is None:
+        return f"Full: {start} -> {end} ({distance_repr})"
+    duration = diff_time_tuple(end_time, start_time)
+    return (
+        f"Full: {start} {get_time_repr(*start_time)} -> {end} {get_time_repr(*end_time)} "
+        f"({format_duration(duration)}, {distance_repr}, {speed_str(segment_speed(distance, duration))})"
+    )
+
+
 class Train:
     """ Represents a train """
 
@@ -423,13 +437,51 @@ class Train:
             base += f", {speed_str(self.speed())}"
         return base
 
+    def has_physical_extension(self) -> bool:
+        """ Determine whether the physical route extends beyond passenger service """
+        return self.stations[0] != self.real_start or self.stations[-1] != self.real_end
+
+    def physical_distance(self) -> int:
+        """ Return the distance of the physical route """
+        return route_dist(
+            self.line.direction_stations(self.direction), self.line.direction_dists(self.direction),
+            self.stations, self.loop_next is not None
+        )
+
+    def physical_intervals(self) -> int:
+        """ Return the number of intervals on the physical route """
+        return len(self.stations) - 1 + (1 if self.loop_next is not None else 0)
+
+    def physical_times(self) -> tuple[TimeSpec | None, TimeSpec | None]:
+        """ Return the physical endpoint times when available """
+        return self.departure_time.get(self.stations[0]), (
+            self.loop_next.arrival_time.get(self.loop_next.stations[0]) if self.loop_next is not None
+            else self.arrival_time.get(self.stations[-1])
+        )
+
+    def physical_duration(self) -> int | None:
+        """ Return the physical duration when both endpoint times are available """
+        start, end = self.physical_times()
+        return None if start is None or end is None else diff_time_tuple(end, start)
+
+    def physical_summary(self) -> str:
+        """ Format the physical movement summary """
+        end = self.loop_next.stations[0] if self.loop_next is not None else self.stations[-1]
+        return format_physical_summary(
+            self.line.station_full_name(self.stations[0]), self.line.station_full_name(end),
+            self.physical_distance(), self.physical_times(),
+        )
+
     def pretty_print(
         self, *, with_speed: bool = False, show_origin_arrival: bool = False, show_terminus_departure: bool = False,
         show_full_movement: bool = False
     ) -> None:
         """ Print the entire timetable for this train """
         duration_repr = self.duration_repr(with_speed=with_speed)
-        print(f"{self.line_repr()} ({duration_repr})\n")
+        print(f"{self.line_repr()} ({duration_repr})")
+        if self.has_physical_extension():
+            print(self.physical_summary())
+        print()
         start_time, start_day = self.start_time()
         stations = self.line.direction_stations(self.direction)
         station_dists = self.line.direction_dists(self.direction)

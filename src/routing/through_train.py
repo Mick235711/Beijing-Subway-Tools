@@ -12,7 +12,7 @@ from src.city.line import Line
 from src.city.through_spec import ThroughSpec
 from src.common.common import format_duration, distance_str, speed_str, segment_speed, diff_time_tuple, TimeSpec, \
     get_time_str
-from src.routing.train import Train, get_train_id
+from src.routing.train import Train, get_train_id, format_physical_summary
 
 V = TypeVar("V")
 
@@ -162,7 +162,10 @@ class ThroughTrain:
     def pretty_print(self, *, with_speed: bool = False, show_full_movement: bool = False) -> None:
         """ Print the entire timetable for this train """
         duration_repr = self.duration_repr(with_speed=with_speed)
-        print(f"Total: {self.line_repr()} ({duration_repr})\n")
+        print(f"Total: {self.line_repr()} ({duration_repr})")
+        if self.has_physical_extension():
+            print(self.physical_summary())
+        print()
 
         for index, (line, *_) in enumerate(self.spec.spec):
             if index > 0:
@@ -183,6 +186,36 @@ class ThroughTrain:
     def distance(self) -> int:
         """ Total distance covered """
         return sum(train.distance() for train in self.trains.values())
+
+    def has_physical_extension(self) -> bool:
+        """ Determine whether any component extends beyond passenger service """
+        return any(train.has_physical_extension() for train in self.trains.values())
+
+    def physical_distance(self) -> int:
+        """ Return the combined physical distance """
+        return sum(train.physical_distance() for train in self.trains.values())
+
+    def physical_intervals(self) -> int:
+        """ Return the combined number of physical intervals """
+        return sum(train.physical_intervals() for train in self.trains.values())
+
+    def physical_times(self) -> tuple[TimeSpec | None, TimeSpec | None]:
+        """ Return the outer physical endpoint times when available """
+        return self.first_train().physical_times()[0], self.last_train().physical_times()[1]
+
+    def physical_duration(self) -> int | None:
+        """ Return the physical duration when both endpoint times are available """
+        start, end = self.physical_times()
+        return None if start is None or end is None else diff_time_tuple(end, start)
+
+    def physical_summary(self) -> str:
+        """ Format the combined physical movement summary """
+        first, last = self.first_train(), self.last_train()
+        end = last.loop_next.stations[0] if last.loop_next is not None else last.stations[-1]
+        return format_physical_summary(
+            first.line.station_full_name(first.stations[0]), last.line.station_full_name(end),
+            self.physical_distance(), self.physical_times(),
+        )
 
     @lru_cache
     def speed(self) -> float:
