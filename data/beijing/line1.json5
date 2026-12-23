@@ -127,7 +127,7 @@
                 }
             },
             "西行": {
-                derive_from: {station: "古城", name: "西行", offset: 5, exclude: ["古城回库车"]}
+                derive_from: {station: "古城", offset: 5, exclude: ["古城回库车"]}
             }
         },
         "古城": {
@@ -4773,7 +4773,7 @@
         },
         "环球度假区": {
             "东行": {
-                derive_from: {station: "花庄", name: "东行", offset: 3},
+                derive_from: {station: "花庄", offset: 3}
             },
             "西行": {
                 "工作日": {

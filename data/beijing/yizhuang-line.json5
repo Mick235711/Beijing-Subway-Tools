@@ -63,7 +63,7 @@
                 }
             },
             "出城": {
-                derive_from: {station: "次渠", name: "出城", offset: 3},
+                derive_from: {station: "次渠", offset: 3}
             }
         },
         "次渠": {
@@ -537,7 +537,7 @@
         },
         "宋家庄": {
             "进城": {
-                derive_from: {station: "肖村", name: "进城", offset: 3},
+                derive_from: {station: "肖村", offset: 3}
             },
             "出城": {
                 "工作日": {

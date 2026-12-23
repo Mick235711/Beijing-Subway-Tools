@@ -47,12 +47,12 @@
                 }
             },
             "南行": {
-                derive_from: {station: "新北投", name: "南行", offset: 3}
+                derive_from: {station: "新北投", offset: 3}
             }
         },
         "新北投": {
             "北行": {
-                derive_from: {station: "北投", name: "北行", offset: 3}
+                derive_from: {station: "北投", offset: 3}
             },
             "南行": {
                 "平常日": {

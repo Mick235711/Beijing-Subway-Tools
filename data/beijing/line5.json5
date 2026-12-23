@@ -73,7 +73,7 @@
                 }
             },
             "北行": {
-                derive_from: {station: "天通苑", name: "北行", offset: 2},
+                derive_from: {station: "天通苑", offset: 2}
             }
         },
         "天通苑": {
@@ -1054,7 +1054,7 @@
         },
         "宋家庄": {
             "南行": {
-                derive_from: {station: "刘家窑", name: "南行", offset: 3},
+                derive_from: {station: "刘家窑", offset: 3}
             },
             "北行": {
                 "工作日": {

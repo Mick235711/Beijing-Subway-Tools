@@ -82,7 +82,7 @@
                 }
             },
             "西南行": {
-                derive_from: {station: "园博园", name: "西南行", offset: 2},
+                derive_from: {station: "园博园", offset: 2}
             }
         },
         "园博园": {
@@ -1734,7 +1734,7 @@
         },
         "善各庄": {
             "东北行": {
-                derive_from: {station: "来广营", name: "东北行", offset: 2},
+                derive_from: {station: "来广营", offset: 2}
             },
             "西南行": {
                 "工作日": {

@@ -96,7 +96,7 @@
                 }
             },
             "西行": {
-                derive_from: {station: "湾子", name: "西行", offset: 2},
+                derive_from: {station: "湾子", offset: 2}
             }
         },
         "湾子": {
@@ -1834,7 +1834,7 @@
         },
         "环球度假区": {
             "东行": {
-                derive_from: {station: "花庄", name: "东行", offset: 3},
+                derive_from: {station: "花庄", offset: 3}
             },
             "西行": {
                 "工作日": {

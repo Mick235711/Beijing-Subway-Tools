@@ -56,7 +56,7 @@
                 }
             },
             "出城": {
-                derive_from: {station: "国家植物园", name: "出城", offset: 2},
+                derive_from: {station: "国家植物园", offset: 2}
             }
         },
         "国家植物园": {
@@ -229,7 +229,7 @@
         },
         "巴沟": {
             "进城": {
-                derive_from: {station: "颐和园西门", name: "进城", offset: 6},
+                derive_from: {station: "颐和园西门", offset: 6}
             },
             "出城": {
                 "工作日": {

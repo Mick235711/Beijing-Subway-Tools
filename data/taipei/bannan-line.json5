@@ -93,7 +93,7 @@
                 }
             },
             "西行": {
-                derive_from: {station: "永寧", name: "西行", offset: 3},
+                derive_from: {station: "永寧", offset: 3}
             }
         },
         "永寧": {
@@ -2543,7 +2543,7 @@
         },
         "南港展覽館": {
             "東行": {
-                derive_from: {station: "南港", name: "東行", offset: 2},
+                derive_from: {station: "南港", offset: 2}
             },
             "西行": {
                 "平常日": {

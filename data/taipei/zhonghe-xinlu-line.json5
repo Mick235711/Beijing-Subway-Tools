@@ -102,7 +102,7 @@
                 }
             },
             "南行": {
-                derive_from: {station: "景安", name: "南行", offset: 2},
+                derive_from: {station: "景安", offset: 2}
             }
         },
         "景安": {
@@ -1558,7 +1558,7 @@
         },
         "迴龍": {
             "北行": {
-                derive_from: {station: "丹鳳", name: "北行", offset: 3},
+                derive_from: {station: "丹鳳", offset: 3}
             },
             "南行": {
                 "平常日": {

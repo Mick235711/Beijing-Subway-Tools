@@ -65,7 +65,7 @@
                 }
             },
             "西行": {
-                derive_from: {station: "蓝靛厂", name: "西行", offset: 3},
+                derive_from: {station: "蓝靛厂", offset: 3}
             }
         },
         "蓝靛厂": {
@@ -882,7 +882,7 @@
         },
         "东坝北": {
             "东行": {
-                derive_from: {station: "东坝西", name: "东行", offset: 3},
+                derive_from: {station: "东坝西", offset: 3}
             },
             "西行": {
                 "工作日": {

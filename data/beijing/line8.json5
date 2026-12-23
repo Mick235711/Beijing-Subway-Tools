@@ -92,7 +92,7 @@
                 }
             },
             "北行": {
-                derive_from: {station: "育知路", name: "北行", offset: 3},
+                derive_from: {station: "育知路", offset: 3}
             }
         },
         "育知路": {
@@ -2254,7 +2254,7 @@
         },
         "瀛海": {
             "南行": {
-                derive_from: {station: "德茂", name: "南行", offset: 3},
+                derive_from: {station: "德茂", offset: 3}
             },
             "北行": {
                 "工作日": {

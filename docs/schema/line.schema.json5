@@ -33,7 +33,6 @@
                 "offset": {"type": "integer", "default": 0},
                 "exclude": {"type": "array", "items": {"type": "string"}}
             },
-            "required": ["name"],
             "additionalProperties": false
         },
         "group_timetable_derivation": {
@@ -45,7 +44,6 @@
                 "offset": {"type": "integer", "default": 0},
                 "exclude": {"type": "array", "items": {"type": "string"}}
             },
-            "required": ["name"],
             "additionalProperties": false
         },
         "direction_timetable_derivation": {
@@ -56,7 +54,6 @@
                 "offset": {"type": "integer", "default": 0},
                 "exclude": {"type": "array", "items": {"type": "string"}}
             },
-            "required": ["name"],
             "additionalProperties": false
         }
     },

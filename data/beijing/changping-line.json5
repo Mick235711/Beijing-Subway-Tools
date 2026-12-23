@@ -91,7 +91,7 @@
                 }
             },
             "出城": {
-                derive_from: {station: "十三陵景区", name: "出城", offset: 3},
+                derive_from: {station: "十三陵景区", offset: 3}
             }
         },
         "十三陵景区": {
@@ -1526,7 +1526,7 @@
         },
         "蓟门桥": {
             "进城": {
-                derive_from: {station: "西土城", name: "进城", offset: 2},
+                derive_from: {station: "西土城", offset: 2}
             },
             "出城": {
                 "工作日": {

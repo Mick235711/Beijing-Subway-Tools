@@ -282,7 +282,7 @@
         },
         "蘆洲": {
             "北行": {
-                derive_from: {station: "三民高中", name: "北行", offset: 2},
+                derive_from: {station: "三民高中", offset: 2}
             },
             "南行": {
                 "平常日": {

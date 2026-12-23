@@ -53,7 +53,7 @@
                 }
             },
             "南行": {
-                derive_from: {station: "沙崙", name: "南行", offset: 4},
+                derive_from: {station: "沙崙", offset: 4}
             }
         },
         "沙崙": {

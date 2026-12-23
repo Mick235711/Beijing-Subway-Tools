@@ -62,7 +62,7 @@
                 }
             },
             "北行": {
-                derive_from: {station: "未来科学城", name: "北行", offset: 2},
+                derive_from: {station: "未来科学城", offset: 2}
             }
         },
         "未来科学城": {
@@ -643,7 +643,7 @@
         },
         "嘉会湖": {
             "南行": {
-                derive_from: {station: "次渠", name: "南行", offset: 2},
+                derive_from: {station: "次渠", offset: 2}
             },
             "北行": {
                 "工作日": {

@@ -81,7 +81,7 @@
                 }
             },
             "西行": {
-                derive_from: {station: "大钟寺(13号线)", name: "西行", offset: 4},
+                derive_from: {station: "大钟寺(13号线)", offset: 4}
             }
         },
         "大钟寺(13号线)": {
@@ -1120,7 +1120,7 @@
         },
         "东直门": {
             "东行": {
-                derive_from: {station: "柳芳", name: "东行", offset: 3},
+                derive_from: {station: "柳芳", offset: 3}
             },
             "西行": {
                 "工作日": {

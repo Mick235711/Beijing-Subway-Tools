@@ -146,7 +146,7 @@
         },
         "北新桥": {
             "进城": {
-                derive_from: {station: "东直门", name: "进城", offset: 4},
+                derive_from: {station: "东直门", offset: 4}
             },
             "出城": {
                 "平常日": {

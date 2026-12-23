@@ -72,7 +72,7 @@
                 }
             },
             "北行": {
-                derive_from: {station: "温阳路", name: "北行", offset: 2},
+                derive_from: {station: "温阳路", offset: 2}
             }
         },
         "温阳路": {
@@ -974,7 +974,7 @@
         },
         "宛平城": {
             "南行": {
-                derive_from: {station: "洪泰庄", name: "南行", offset: 2},
+                derive_from: {station: "洪泰庄", offset: 2}
             },
             "北行": {
                 "工作日": {

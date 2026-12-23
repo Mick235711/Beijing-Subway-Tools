@@ -63,7 +63,7 @@
                 }
             },
             "西行": {
-                derive_from: {station: "上地软件园", name: "西行", offset: 4},
+                derive_from: {station: "上地软件园", offset: 4}
             }
         },
         "上地软件园": {
@@ -468,7 +468,7 @@
         },
         "天通苑东": {
             "东行": {
-                derive_from: {station: "太平庄", name: "东行", offset: 3},
+                derive_from: {station: "太平庄", offset: 3}
             },
             "西行": {
                 "工作日": {

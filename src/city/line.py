@@ -284,13 +284,13 @@ class Line:
                     active.remove(token)
             return wrapped
 
-        def reference(spec: dict, *, allow_station: bool = False,
+        def reference(spec: dict, default_name: str, *, allow_station: bool = False,
                       allow_direction: bool = False) -> tuple[str, int, tuple[str, ...]] | None:
             """ Validate and unpack an optional timetable derivation. """
             if "derive_from" not in spec:
                 return None
             ref = spec["derive_from"]
-            if not isinstance(ref, dict) or not isinstance(ref.get("name"), str) or not ref["name"] \
+            if not isinstance(ref, dict) or not isinstance(ref.get("name", default_name), str) or not ref.get("name", default_name) \
                     or set(ref) - ({"name", "offset", "exclude"} | ({"station"} if allow_station else set()) \
                                    | ({"direction"} if allow_direction else set())) \
                     or type(ref.get("offset", 0)) is not int \
@@ -299,7 +299,7 @@ class Line:
                     or any(key in ref and (not isinstance(ref[key], str) or not ref[key])
                            for key in ("station", "direction")):
                 raise ValueError(f"Invalid timetable derive_from: {ref!r}")
-            return ref["name"], ref.get("offset", 0), tuple(ref.get("exclude", []))
+            return ref.get("name", default_name), ref.get("offset", 0), tuple(ref.get("exclude", []))
 
         @guarded
         def station_directions(station: str) -> tuple[str, ...]:
@@ -307,7 +307,7 @@ class Line:
             if station not in specs:
                 raise ValueError(f"Unknown source timetable station: {station}")
             spec = specs[station]
-            ref = reference(spec)
+            ref = reference(spec, station)
             inherited = station_directions(ref[0]) if ref else ()
             return tuple(dict.fromkeys((*inherited, *(k for k in spec if k != "derive_from"))))
 
@@ -315,9 +315,9 @@ class Line:
             """ Identify the inherited or explicitly derived direction and offset. """
             station_spec = specs[station]
             spec = station_spec.get(direction, {})
-            station_ref = reference(station_spec)
+            station_ref = reference(station_spec, station)
             inherited = station_ref is not None and direction in station_directions(station_ref[0])
-            own_ref = reference(spec, allow_station=True)
+            own_ref = reference(spec, direction, allow_station=True)
             if inherited and own_ref:
                 raise ValueError(f"Nested derive_from on inherited direction: {station}/{direction}")
             if inherited:
@@ -345,7 +345,7 @@ class Line:
             spec = specs[station].get(direction, {}).get(group, {})
             source = direction_source(station, direction)
             inherited = source is not None and group in direction_groups(source[0], source[1])
-            own_ref = reference(spec, allow_station=True, allow_direction=True)
+            own_ref = reference(spec, group, allow_station=True, allow_direction=True)
             if inherited and own_ref:
                 raise ValueError(f"Nested derive_from on inherited date group: {station}/{direction}/{group}")
             if inherited:

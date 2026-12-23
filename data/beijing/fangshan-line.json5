@@ -81,7 +81,7 @@
                 }
             },
             "出城": {
-                derive_from: {station: "苏庄", name: "出城", offset: 3, exclude: ["苏庄回库车"]}
+                derive_from: {station: "苏庄", offset: 3, exclude: ["苏庄回库车"]}
             }
         },
         "苏庄": {
@@ -1172,7 +1172,7 @@
         },
         "东管头南": {
             "进城": {
-                derive_from: {station: "首经贸", name: "进城", offset: 2},
+                derive_from: {station: "首经贸", offset: 2}
             },
             "出城": {
                 "工作日": {

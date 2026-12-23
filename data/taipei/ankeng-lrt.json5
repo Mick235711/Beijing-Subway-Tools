@@ -59,7 +59,7 @@
                 }
             },
             "南行": {
-                derive_from: {station: "玫瑰中國城", name: "南行", offset: 1},
+                derive_from: {station: "玫瑰中國城", offset: 1}
             }
         },
         "玫瑰中國城": {
@@ -359,7 +359,7 @@
         },
         "十四張": {
             "北行": {
-                derive_from: {station: "新和國小", name: "北行", offset: 3},
+                derive_from: {station: "新和國小", offset: 3}
             },
             "南行": {
                 "平常日": {

@@ -80,7 +80,7 @@
                 }
             },
             "南行": {
-                derive_from: {station: "木柵", name: "南行", offset: 1},
+                derive_from: {station: "木柵", offset: 1}
             }
         },
         "木柵": {
@@ -1159,7 +1159,7 @@
         },
         "南港展覽館": {
             "北行": {
-                derive_from: {station: "南港軟體園區", name: "北行", offset: 1},
+                derive_from: {station: "南港軟體園區", offset: 1}
             },
             "南行": {
                 "平常日": {

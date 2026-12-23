@@ -73,20 +73,20 @@
                 }
             },
             "東行": {
-                derive_from: {station: "媽祖田", name: "東行", offset: 2}
+                derive_from: {station: "媽祖田", offset: 2}
             }
         },
         "媽祖田": {
             "西行": {
-                derive_from: {station: "頂埔", name: "西行", offset: 2},
+                derive_from: {station: "頂埔", offset: 2}
             },
             "東行": {
-                derive_from: {station: "長壽山", name: "東行", offset: 3},
+                derive_from: {station: "長壽山", offset: 3}
             }
         },
         "長壽山": {
             "西行": {
-                derive_from: {station: "媽祖田", name: "西行", offset: 3},
+                derive_from: {station: "媽祖田", offset: 3},
                 "平常日": {
                     schedule: [{trains: ["06:00"]}],
                     filters: [
@@ -101,7 +101,7 @@
                 },
             },
             "東行": {
-                derive_from: {station: "橫溪", name: "東行", offset: 3},
+                derive_from: {station: "橫溪", offset: 3},
                 "平常日": {
                     schedule: [{trains: ["06:00"]}],
                     filters: [
@@ -119,7 +119,7 @@
         "橫溪": {
             // 以+3min计算
             "西行": {
-                derive_from: {station: "長壽山", name: "西行", offset: 3},
+                derive_from: {station: "長壽山", offset: 3}
             },
             "東行": {
                 "平常日": {
@@ -148,7 +148,7 @@
         },
         "龍埔": {
             "西行": {
-                derive_from: {station: "橫溪", name: "西行", offset: 3},
+                derive_from: {station: "橫溪", offset: 3},
                 "平常日": {
                     schedule: [{trains: ["06:00"]}],
                     filters: [
@@ -157,7 +157,7 @@
                 },
             },
             "東行": {
-                derive_from: {station: "三峽", name: "東行", offset: 3},
+                derive_from: {station: "三峽", offset: 3},
                 "平常日": {
                     schedule: [{trains: ["06:00"]}],
                     filters: [
@@ -169,7 +169,7 @@
         "三峽": {
             // 以+3min计算
             "西行": {
-                derive_from: {station: "龍埔", name: "西行", offset: 3},
+                derive_from: {station: "龍埔", offset: 3},
                 "例假日": {
                     schedule: [{trains: ["06:00"]}],
                     filters: [
@@ -203,7 +203,7 @@
         },
         "臺北大學": {
             "西行": {
-                derive_from: {station: "三峽", name: "西行", offset: 3},
+                derive_from: {station: "三峽", offset: 3},
                 "平常日": {
                     schedule: [{trains: ["06:00"]}],
                     filters: [
@@ -212,7 +212,7 @@
                 },
             },
             "東行": {
-                derive_from: {station: "鶯歌車站", name: "東行", offset: 5},
+                derive_from: {station: "鶯歌車站", offset: 5},
                 "平常日": {
                     schedule: [{trains: ["06:00"]}],
                     filters: [
@@ -229,7 +229,7 @@
         },
         "鶯歌車站": {
             "西行": {
-                derive_from: {station: "臺北大學", name: "西行", offset: 5},
+                derive_from: {station: "臺北大學", offset: 5},
                 "例假日": {
                     schedule: [{trains: ["06:00"]}],
                     filters: [
@@ -238,7 +238,7 @@
                 },
             },
             "東行": {
-                derive_from: {station: "陶瓷老街", name: "東行", offset: 2},
+                derive_from: {station: "陶瓷老街", offset: 2},
                 "平常日": {
                     schedule: [{trains: ["06:00"]}],
                     filters: [
@@ -274,7 +274,7 @@
                 }
             },
             "東行": {
-                derive_from: {station: "國華", name: "東行", offset: 3},
+                derive_from: {station: "國華", offset: 3},
                 "例假日": {
                     schedule: [{trains: ["06:00"]}],
                     filters: [
@@ -311,7 +311,7 @@
                 }
             },
             "東行": {
-                derive_from: {station: "永吉公園", name: "東行", offset: 3},
+                derive_from: {station: "永吉公園", offset: 3},
                 "平常日": {
                     schedule: [{trains: ["06:00"]}],
                     filters: [
@@ -348,7 +348,7 @@
                 }
             },
             "東行": {
-                derive_from: {station: "鶯桃福德", name: "東行", offset: 3},
+                derive_from: {station: "鶯桃福德", offset: 3}
             }
         },
         "鶯桃福德": {

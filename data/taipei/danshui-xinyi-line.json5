@@ -125,7 +125,7 @@
                 }
             },
             "南行": {
-                derive_from: {station: "象山", name: "南行", offset: 3},
+                derive_from: {station: "象山", offset: 3}
             }
         },
         "象山": {
@@ -3630,7 +3630,7 @@
         },
         "淡水": {
             "北行": {
-                derive_from: {station: "紅樹林", name: "北行", offset: 3},
+                derive_from: {station: "紅樹林", offset: 3}
             },
             "南行": {
                 "平常日": {

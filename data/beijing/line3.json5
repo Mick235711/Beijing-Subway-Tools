@@ -53,7 +53,7 @@
                 }
             },
             "西行": {
-                derive_from: {station: "工人体育场", name: "西行", offset: 2},
+                derive_from: {station: "工人体育场", offset: 2}
             }
         },
         "工人体育场": {
@@ -324,7 +324,7 @@
         },
         "东坝北": {
             "东行": {
-                derive_from: {station: "东坝", name: "东行", offset: 2},
+                derive_from: {station: "东坝", offset: 2}
             },
             "西行": {
                 "工作日": {

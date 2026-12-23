@@ -54,7 +54,7 @@
                 }
             },
             "北行": {
-                derive_from: {station: "北太平庄", name: "北行", offset: 2},
+                derive_from: {station: "北太平庄", offset: 2}
             }
         },
         "北太平庄": {
@@ -359,7 +359,7 @@
         },
         "新宫": {
             "南行": {
-                derive_from: {station: "新发地", name: "南行", offset: 3},
+                derive_from: {station: "新发地", offset: 3}
             },
             "北行": {
                 "工作日": {

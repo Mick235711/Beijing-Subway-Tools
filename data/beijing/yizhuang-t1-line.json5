@@ -51,7 +51,7 @@
                 }
             },
             "西南行": {
-                derive_from: {station: "融兴街", name: "西南行", offset: 4},
+                derive_from: {station: "融兴街", offset: 4}
             }
         },
         "融兴街": {
@@ -272,7 +272,7 @@
         },
         "定海园": {
             "东北行": {
-                derive_from: {station: "定海园西", name: "东北行", offset: 4},
+                derive_from: {station: "定海园西", offset: 4}
             },
             "西南行": {
                 "全日": {

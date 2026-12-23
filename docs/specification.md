@@ -121,7 +121,7 @@ The date groups for a line are specified under `date_groups.<group_name>`.
 | until   | No       | string<br>("yyyy-mm-dd") | Forever                 | The ending date of this group.                                                                                         |
 
 ## Schedule Specification Format
-At a station, direction, or date group, `derive_from: {name: "...", offset: N}` copies the source timetable. `name` is required; `offset` is an optional integer number of minutes (default 0, negative values are allowed). At station level the name is another station on this line; at direction level it is another direction; at date group level it is another date group.
+At a station, direction, or date group, `derive_from: {name: "...", offset: N}` copies the source timetable. `name` defaults to the current station, direction, or date group at the respective level. `offset` is an optional integer number of minutes (default 0, negative values are allowed). At station level the name identifies a station on this line; at direction level it identifies a direction; at date group level it identifies a date group.
 
 A direction-level reference may also specify `station` to select a direction at another station on the same line, for example `derive_from: {station: "园博园", name: "西南行", offset: 2}`.
 

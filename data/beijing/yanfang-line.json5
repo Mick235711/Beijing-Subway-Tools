@@ -64,7 +64,7 @@
                 }
             },
             "出城": {
-                derive_from: {station: "房山城关", name: "出城", offset: 3},
+                derive_from: {station: "房山城关", offset: 3}
             }
         },
         "房山城关": {
@@ -433,7 +433,7 @@
         },
         "阎村东": {
             "进城": {
-                derive_from: {station: "紫草坞", name: "进城", offset: 3},
+                derive_from: {station: "紫草坞", offset: 3}
             },
             "出城": {
                 "工作日": {

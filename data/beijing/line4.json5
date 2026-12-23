@@ -113,7 +113,7 @@
                 }
             },
             "北行": {
-                derive_from: {station: "北宫门", name: "北行", offset: 3},
+                derive_from: {station: "北宫门", offset: 3}
             }
         },
         "北宫门": {
@@ -2703,7 +2703,7 @@
         },
         "天宫院": {
             "南行": {
-                derive_from: {station: "生物医药基地", name: "南行", offset: 3},
+                derive_from: {station: "生物医药基地", offset: 3}
             },
             "北行": {
                 "工作日": {

@@ -86,7 +86,7 @@
                 }
             },
             "南行": {
-                derive_from: {station: "新店區公所", name: "南行", offset: 2},
+                derive_from: {station: "新店區公所", offset: 2}
             }
         },
         "新店區公所": {
@@ -1468,7 +1468,7 @@
         },
         "松山": {
             "北行": {
-                derive_from: {station: "南京三民", name: "北行", offset: 3},
+                derive_from: {station: "南京三民", offset: 3}
             },
             "南行": {
                 "平常日": {

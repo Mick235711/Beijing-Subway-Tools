@@ -60,7 +60,7 @@
                 }
             },
             "出城": {
-                derive_from: {station: "大兴新城", name: "出城", offset: 14},
+                derive_from: {station: "大兴新城", offset: 14}
             }
         },
         "大兴新城": {
@@ -111,7 +111,7 @@
         },
         "草桥": {
             "进城": {
-                derive_from: {station: "大兴新城", name: "进城", offset: 8},
+                derive_from: {station: "大兴新城", offset: 8}
             },
             "出城": {
                 "工作日": {

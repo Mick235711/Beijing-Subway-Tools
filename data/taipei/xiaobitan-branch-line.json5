@@ -49,12 +49,12 @@
                 }
             },
             "北行": {
-                derive_from: {station: "小碧潭", name: "北行", offset: 4}
+                derive_from: {station: "小碧潭", offset: 4}
             }
         },
         "小碧潭": {
             "南行": {
-                derive_from: {station: "七張", name: "南行", offset: 4}
+                derive_from: {station: "七張", offset: 4}
             },
             "北行": {
                 "平常日": {

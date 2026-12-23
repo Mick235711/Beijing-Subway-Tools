@@ -88,7 +88,7 @@
                 }
             },
             "南行": {
-                derive_from: {station: "竿蓁林", name: "南行", offset: 2},
+                derive_from: {station: "竿蓁林", offset: 2}
             }
         },
         "竿蓁林": {
@@ -797,7 +797,7 @@
         },
         "崁頂": {
             "北行": {
-                derive_from: {station: "淡海新市鎮", name: "北行", offset: 3},
+                derive_from: {station: "淡海新市鎮", offset: 3}
             },
             "南行": {
                 "平常日": {

@@ -74,7 +74,7 @@
                 }
             },
             "西行": {
-                derive_from: {station: "六道口", name: "西行", offset: 2},
+                derive_from: {station: "六道口", offset: 2}
             }
         },
         "六道口": {
@@ -189,7 +189,7 @@
                     ]
                 },
                 "双休日": {
-                    derive_from: {station: "北沙滩", name: "双休日", offset: 3}
+                    derive_from: {station: "北沙滩", offset: 3}
                 }
             },
             "西行": {
@@ -207,7 +207,7 @@
                     ]
                 },
                 "双休日": {
-                    derive_from: {station: "北沙滩", name: "双休日", offset: -3}
+                    derive_from: {station: "北沙滩", offset: -3}
                 }
             }
         },
@@ -1181,7 +1181,7 @@
         },
         "俸伯": {
             "东行": {
-                derive_from: {station: "顺义", name: "东行", offset: 4},
+                derive_from: {station: "顺义", offset: 4}
             },
             "西行": {
                 "工作日": {

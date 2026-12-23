@@ -67,7 +67,7 @@
                 }
             },
             "北行": {
-                derive_from: {station: "白石桥南", name: "北行", offset: 2},
+                derive_from: {station: "白石桥南", offset: 2}
             }
         },
         "白石桥南": {

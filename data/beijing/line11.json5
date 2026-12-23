@@ -45,7 +45,7 @@
                 }
             },
             "北行": {
-                derive_from: {station: "金安桥", name: "北行", offset: 3},
+                derive_from: {station: "金安桥", offset: 3}
             }
         },
         "金安桥": {
@@ -110,7 +110,7 @@
         },
         "新首钢": {
             "南行": {
-                derive_from: {station: "北辛安", name: "南行", offset: 3},
+                derive_from: {station: "北辛安", offset: 3}
             },
             "北行": {
                 "工作日": {

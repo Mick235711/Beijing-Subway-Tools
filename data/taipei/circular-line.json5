@@ -72,7 +72,7 @@
                 }
             },
             "外環": {
-                derive_from: {station: "十四張", name: "外環", offset: 2},
+                derive_from: {station: "十四張", offset: 2}
             }
         },
         "十四張": {
@@ -765,7 +765,7 @@
         },
         "新北產業園區": {
             "內環": {
-                derive_from: {station: "幸福", name: "內環", offset: 2},
+                derive_from: {station: "幸福", offset: 2}
             },
             "外環": {
                 "平常日": {

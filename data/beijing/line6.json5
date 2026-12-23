@@ -170,7 +170,7 @@
                 }
             },
             "西行": {
-                derive_from: {station: "苹果园", name: "西行", offset: 2},
+                derive_from: {station: "苹果园", offset: 2}
             }
         },
         "苹果园": {
@@ -4801,7 +4801,7 @@
         },
         "潞阳": {
             "东行": {
-                derive_from: {station: "潞城", name: "东行", offset: 3, exclude: ["潞城回库车", "快速", "特别快速"]}
+                derive_from: {station: "潞城", offset: 3, exclude: ["潞城回库车", "快速", "特别快速"]}
             },
             "西行": {
                 "工作日": {

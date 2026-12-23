@@ -54,7 +54,7 @@
                 }
             },
             "出城": {
-                derive_from: {station: "小园", name: "出城", offset: 3},
+                derive_from: {station: "小园", offset: 3}
             }
         },
         "小园": {
@@ -263,7 +263,7 @@
         },
         "苹果园": {
             "进城": {
-                derive_from: {station: "金安桥", name: "进城", offset: 3},
+                derive_from: {station: "金安桥", offset: 3}
             },
             "出城": {
                 "工作日": {
