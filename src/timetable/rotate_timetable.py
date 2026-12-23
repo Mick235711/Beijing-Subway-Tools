@@ -279,6 +279,15 @@ def estimate_loop_last_segment(line: Line, new_start: str) -> int:
 
 def rotate_raw_line(raw_line: dict[str, Any], line: Line, new_start: str, *, break_entries: int = 15) -> dict[str, Any]:
     """ Return the rotated line JSON structure """
+    for station, station_data in raw_line.get("timetable", {}).items():
+        if "derive_from" in station_data:
+            raise ValueError(f"Cannot rotate derived timetable at {station}; please review manually.")
+        for direction, direction_data in station_data.items():
+            if "derive_from" in direction_data:
+                raise ValueError(f"Cannot rotate derived timetable at {station} / {direction}; please review manually.")
+            for group, group_data in direction_data.items():
+                if "derive_from" in group_data:
+                    raise ValueError(f"Cannot rotate derived timetable at {station} / {direction} / {group}; please review manually.")
     result = dict(raw_line.items())
     if "stations" in result:
         station_index = [station["name"] for station in result["stations"]].index(new_start)

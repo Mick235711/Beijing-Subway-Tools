@@ -13,7 +13,7 @@ from src.common.common import complete_pinyin
 from src.routing.show_trains import ask_for_train
 from src.routing.through_train import ThroughTrain
 from src.routing.train import Train
-from src.timetable.fill_timetable import write_timetables
+from src.timetable.fill_timetable import is_derived, load_raw_timetable, warn_derived, write_timetables
 from src.timetable.timetable import Timetable, route_stations
 
 
@@ -44,7 +44,11 @@ def adjusted_timetables(train: Train, routes: list[TrainRoute]) -> dict[str, Tim
     """ Copy and update each station entry belonging to the selected train """
     result: dict[str, Timetable] = {}
     new_stations = set(route_stations(routes)[0])
+    raw = load_raw_timetable(train.line)
     for station, (leaving_time, next_day) in train.departure_time.items():
+        if is_derived(raw, station, train.direction, train.date_group):
+            warn_derived(station, train.direction, train.date_group)
+            continue
         table = train.line.timetables()[station][train.direction][train.date_group]
         entry = table.trains.get(leaving_time)
         if entry is None or entry.next_day != next_day:
@@ -58,6 +62,7 @@ def adjusted_timetables(train: Train, routes: list[TrainRoute]) -> dict[str, Tim
 
 
 def main() -> None:
+    """ Main function """
     parser = argparse.ArgumentParser()
     parser.add_argument("-l", "--level", type=int, default=0, help="Indentation level before each line")
     parser.add_argument("-b", "--break", type=int, default=15, dest="break_entries", help="Entry break")
@@ -69,8 +74,10 @@ def main() -> None:
     segments = list(selected.trains.values()) if isinstance(selected, ThroughTrain) else [selected]
     updates = [(train, adjusted_timetables(train, ask_for_routes(train))) for train in segments]
     for train, tables in updates:
-        write_timetables(train.line, train.direction, train.line.date_groups[train.date_group], tables,
-                         level=args.level, break_entries=args.break_entries)
+        write_timetables(
+            train.line, train.direction, train.line.date_groups[train.date_group], tables,
+            level=args.level, break_entries=args.break_entries
+        )
 
 
 # Call main

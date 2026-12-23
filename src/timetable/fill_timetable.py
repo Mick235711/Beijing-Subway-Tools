@@ -12,6 +12,7 @@ import traceback
 from copy import copy, deepcopy
 from enum import Enum, auto
 
+import pyjson5
 import questionary
 
 from src.city.ask_for_city import ask_for_city, ask_for_line, ask_for_direction, ask_for_date_group
@@ -22,6 +23,31 @@ from src.common.common import ask_for_int, suffix_s
 from src.timetable.input_to_timetable import parse_input, validate_timetable, to_json_format
 from src.timetable.timetable import Timetable
 from src.timetable.timetable_from_prev import add_delta, modify_timetable
+
+
+def load_raw_timetable(line):
+    """ Load timetable specifications before derivations are resolved """
+    with open(line.line_file, encoding="utf-8") as fp:
+        return pyjson5.decode_io(fp).get("timetable", {})
+
+
+def is_derived(raw, station, direction, group):
+    """ Check for a derivation at the station, direction, or date-group level """
+    station_data = raw.get(station, {})
+    direction_data = station_data.get(direction, {})
+    group_data = direction_data.get(group, {})
+    return any("derive_from" in entry for entry in (station_data, direction_data, group_data))
+
+
+def is_higher_level_derived(raw, station, direction):
+    """ Check whether a station or direction inherits its timetable """
+    station_data = raw.get(station, {})
+    return "derive_from" in station_data or "derive_from" in station_data.get(direction, {})
+
+
+def warn_derived(station, direction, group):
+    """ Explain why an entry is being skipped """
+    print(f"Warning: skipping derived timetable {station} / {direction} / {group}; please review manually.")
 
 
 class _TimetableInputAction(Enum):
@@ -108,7 +134,24 @@ def input_timetables(
     timetables: dict[str, Timetable] = {}
     timetables_appending = dict(line.timetables().items())
     asked_skipping: bool | None = None
+    raw = load_raw_timetable(line)
+    protected = set()
     for i, station in enumerate(stations):
+        derived = is_derived(raw, station, direction, date_group.name)
+        higher_derived = is_higher_level_derived(raw, station, direction)
+        if derived and not higher_derived and asked_skipping is None:
+            asked_skipping = questionary.confirm("Detected existing timetable, overwrite (y) or append (n)?").ask()
+            if asked_skipping is None:
+                sys.exit(0)
+        if higher_derived or (derived and not asked_skipping):
+            warn_derived(station, direction, date_group.name)
+            protected.add(station)
+            existing = line.timetables().get(station, {}).get(direction, {}).get(date_group.name)
+            if existing is None:
+                print("Cannot continue without a previous timetable; please review manually.")
+                break
+            timetables[station] = existing
+            continue
         if station not in timetables_appending:
             timetables_appending[station] = {}
         if direction not in timetables_appending[station]:
@@ -154,6 +197,9 @@ def input_timetables(
                 )
                 if timetable_input is _TimetableInputAction.MODIFY_PREVIOUS:
                     prev_station = stations[i - 1]
+                    if prev_station in protected:
+                        warn_derived(prev_station, direction, date_group.name)
+                        continue
                     prev_timetable = modify_timetable(
                         deepcopy(prev_timetable), prev_station, direction, date_group
                     )
@@ -187,7 +233,7 @@ def input_timetables(
         print("Validation successful! Parsed timetable:")
         print(to_json_format(final_timetable, level=level, break_entries=break_entries, with_date_group=date_group.name))
         print()
-    return timetables
+    return {station: table for station, table in timetables.items() if station not in protected}
 
 
 def main() -> None:
@@ -204,24 +250,31 @@ def main() -> None:
     direction = ask_for_direction(line)
     date_group = ask_for_date_group(line)
     timetables = input_timetables(line, direction, date_group, level=args.level, break_entries=args.break_entries)
-    write_timetables(line, direction, date_group, timetables, level=args.level, break_entries=args.break_entries)
+    write_timetables(line, direction, date_group, timetables, level=args.level, break_entries=args.break_entries,
+                     overwrite_derived_groups=True)
 
 
 def write_timetables(
     line: Line, direction: str, date_group: DateGroup, timetables: dict[str, Timetable],
-    *, level: int = 0, break_entries: int = 15
+    *, level: int = 0, break_entries: int = 15, overwrite_derived_groups: bool = False
 ) -> None:
     """ Write station timetables to the line file, preserving other content. """
     stations = line.direction_stations(direction)
     print("Writing " + suffix_s("timetable", len(timetables)) + "...")
     with open(line.line_file) as fp:
         orig_content = fp.read()
+    raw = load_raw_timetable(line)
     backup = line.line_file + ".bak"
     with open(backup, "w") as fp:
         fp.write(orig_content.strip() + "\n")
     start = " " * (level * 4)
     for station in stations:
         if station not in timetables:
+            continue
+        if is_higher_level_derived(raw, station, direction) or (
+            not overwrite_derived_groups and is_derived(raw, station, direction, date_group.name)
+        ):
+            warn_derived(station, direction, date_group.name)
             continue
 
         # Find the corresponding entry
