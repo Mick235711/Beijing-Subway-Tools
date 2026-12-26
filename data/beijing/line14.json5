@@ -1,5 +1,5 @@
-// 数据截止2026/10/13，八通线，大兴线完全并入1号线和4号线描述
-// 14号线时刻表 第6版
+// 数据截止2026/12/26，八通线，大兴线完全并入1号线和4号线描述
+// 14号线时刻表 第7版
 {
     name: "14号线",
     color: "#C8A5A0",
@@ -30,7 +30,8 @@
         {name: "平乐园", dist: 1128},
         {name: "九龙山", dist: 897},
         {name: "大望路", dist: 1780},
-        {name: "金台路", dist: 1602},
+        {name: "红庙", dist: 708},
+        {name: "金台路", dist: 894},
         {name: "朝阳公园", dist: 1085},
         {name: "枣营", dist: 1221},
         {name: "东风北桥", dist: 2173},
@@ -1182,6 +1183,60 @@
                     schedule: [
                         {first_train: "05:23", delta: [[5, [10]], 9, 9, 9, [6, [8]], [5, [7]], [14, [6]], [52, [7]], [33, [6]]]},
                         {first_train: "18:55", delta: [[33, [7]], 8, 8, 6]}
+                    ],
+                    filters: []
+                }
+            }
+        },
+        "红庙": {
+            "东北行": {
+                "工作日": {
+                    schedule: [
+                        {first_train: "05:53", delta: [7, 9, 8, 9, 9, 7, 5, 5, 4, 6, 5, 5, 5, 4]},
+                        {first_train: "07:26", delta: [[6, [4]], 3, 3, 4, 3, 4, 3, 4, 4, [28, [3]], 4, 4]},
+                        {first_train: "09:54", delta: [5, [10, [6]], [25, [7, 8]], 7, 7, 7, 7, 4, [47, [3]], [17, [4]]]},
+                        {first_train: "21:19", delta: [5, 4, 5, [8, [6]], [11, [7]]]}
+                    ],
+                    filters: [
+                        {plan: "大瓦窑出库车", first_train: "06:47", skip_trains: 1, until: "07:56"},
+                        {plan: "大瓦窑出库车", first_train: "17:46", skip_trains: 1, until: "18:52"},
+                        {plan: "丽泽商务区始发空车", first_train: "08:03", skip_trains: 1, until: "09:36"},
+                        {plan: "丽泽商务区始发空车", trains: ["09:46"]},
+                        {plan: "丽泽商务区始发空车", first_train: "18:58", skip_trains: 1, until: "20:04"},
+                        {plan: "丽泽商务区始发空车", first_train: "20:15", skip_trains: 2, until: "21:15"}
+                    ]
+                },
+                "双休日": {
+                    schedule: [
+                        {first_train: "05:53", delta: [7, 9, 8, 9, 10, 9, 9, 9, [6, [8]], [5, [7]], [15, [6]], [51, [7]]]},
+                        {first_train: "16:00", delta: [[34, [6]], [26, [7]], [9, [8]]]}
+                    ],
+                    filters: []
+                }
+            },
+            "西南行": {
+                "工作日": {
+                    schedule: [
+                        {first_train: "05:21", delta: [9, 8, 8, 8, 8, [6, [6]], [5, [4]], [47, [3]], [5, [4]], 5]},
+                        {first_train: "09:48", delta: [5, 6, [23, [8, 7]], 7, [16, [6]], 5, 4, 4, 4, [43, [3]]]},
+                        {first_train: "19:57", delta: [3, [11, [4]], [8, [7]], 9, 8, 8, [6, [9]], 8]}
+                    ],
+                    filters: [
+                        {plan: "丽泽商务区小交路", first_train: "06:42", skip_trains: 2, count: 3},
+                        {plan: "丽泽商务区小交路", first_train: "07:10", skip_trains: 1, until: "08:28"},
+                        {plan: "丽泽商务区小交路", first_train: "17:44", skip_trains: 1, until: "18:56"},
+                        {plan: "丽泽商务区小交路", first_train: "19:08", skip_trains: 3, count: 4},
+                        {plan: "丽泽商务区小交路", trains: ["20:00"]},
+                        {plan: "大瓦窑回库车", first_train: "08:34", skip_trains: 1, until: "09:48"},
+                        {plan: "大瓦窑回库车", first_train: "19:02", skip_trains: 3, count: 5},
+                        {plan: "大瓦窑回库车", trains: ["20:12"]},
+                        {plan: "大瓦窑回库车", first_train: "20:24", skip_trains: 1, count: 3}
+                    ]
+                },
+                "双休日": {
+                    schedule: [
+                        {first_train: "05:21", delta: [[5, [10]], 9, 9, 9, [6, [8]], [5, [7]], [14, [6]], [52, [7]], [33, [6]]]},
+                        {first_train: "18:53", delta: [[33, [7]], 8, 8, 7]}
                     ],
                     filters: []
                 }
