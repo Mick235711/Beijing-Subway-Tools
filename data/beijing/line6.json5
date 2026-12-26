@@ -1,5 +1,5 @@
-// 数据截止2026/07/01，八通线，大兴线完全并入1号线和4号线描述
-// 6号线时刻表 新13版
+// 数据截止2026/12/26，八通线，大兴线完全并入1号线和4号线描述
+// 6号线时刻表 新13版+改名
 {
     name: "6号线",
     color: "#C29622",
@@ -36,7 +36,7 @@
         {name: "常营", dist: 1854},
         {name: "草房", dist: 1407},
         {name: "物资学院路", dist: 2115},
-        {name: "通州北关", dist: 2557},
+        {name: "运河商务区", dist: 2557, aliases: ["Canal Business District"]},
         {name: "通运门", dist: 1468},
         {name: "北运河西", dist: 1543},
         {name: "北运河东", dist: 1600, aliases: ["Beijing Tongzhou Railway Station"], badge_icon: "train"},
@@ -53,18 +53,18 @@
             "通运门待避": {stopping_times: {"通运门": 2}},
             "快速": {
                 ends_with: "潞城",
-                skip: ["褡裢坡", "黄渠", "常营", "草房", "物资学院路", "通州北关", "通运门", "北运河西", "北运河东"],
+                skip: ["褡裢坡", "黄渠", "常营", "草房", "物资学院路", "运河商务区", "通运门", "北运河西", "北运河东"],
                 skip_timetable: true
             },
             "特别快速": {
                 starts_with: "海淀五路居",
                 ends_with: "潞城",
-                skip: ["金台路", "十里堡", "青年路", "褡裢坡", "黄渠", "常营", "草房", "物资学院路", "通州北关", "通运门", "北运河西", "北运河东", "郝家府"],
+                skip: ["金台路", "十里堡", "青年路", "褡裢坡", "黄渠", "常营", "草房", "物资学院路", "运河商务区", "通运门", "北运河西", "北运河东", "郝家府"],
                 skip_timetable: true
             },
             "车公庄西始发空车": {starts_with: "车公庄西"},
             "朝阳门始发空车": {starts_with: "朝阳门"},
-            "通州北关小交路": {real_end: "通州北关", ends_with: "通运门"},
+            "运河商务区小交路": {real_end: "运河商务区", ends_with: "通运门"},
             "草房回库车": {ends_with: "草房"},
             "草房出库车": {starts_with: "草房"},
             "潞城回库车": {ends_with: "潞城"},
@@ -81,13 +81,13 @@
             },
             "快速": {
                 starts_with: "潞城",
-                skip: ["褡裢坡", "黄渠", "常营", "草房", "物资学院路", "通州北关", "通运门", "北运河西", "北运河东"],
+                skip: ["褡裢坡", "黄渠", "常营", "草房", "物资学院路", "运河商务区", "通运门", "北运河西", "北运河东"],
                 skip_timetable: true
             },
             "特别快速": {
                 starts_with: "潞城",
                 ends_with: "海淀五路居",
-                skip: ["金台路", "十里堡", "青年路", "褡裢坡", "黄渠", "常营", "草房", "物资学院路", "通州北关", "通运门", "北运河西", "北运河东", "郝家府"],
+                skip: ["金台路", "十里堡", "青年路", "褡裢坡", "黄渠", "常营", "草房", "物资学院路", "运河商务区", "通运门", "北运河西", "北运河东", "郝家府"],
                 skip_timetable: true
             },
             "海淀五路居回库车": {ends_with: "海淀五路居"},
@@ -149,8 +149,8 @@
                         {plan: "草房回库车", first_train: "18:51", skip_trains: 1, until: "20:29"},
                         {plan: "草房回库车", first_train: "20:38", skip_trains: 1, count: 3},
                         {plan: "草房回库车", first_train: "22:31", until: "23:35"},
-                        {plan: "通州北关小交路", trains: ["18:01", "18:12"]},
-                        {plan: "通州北关小交路", first_train: "18:20", skip_trains: 2, count: 3}
+                        {plan: "运河商务区小交路", trains: ["18:01", "18:12"]},
+                        {plan: "运河商务区小交路", first_train: "18:20", skip_trains: 2, count: 3}
                     ]
                 },
                 "双休日": {
@@ -218,8 +218,8 @@
                         {plan: "草房回库车", first_train: "18:54", skip_trains: 1, until: "20:31"},
                         {plan: "草房回库车", first_train: "20:40", skip_trains: 1, count: 3},
                         {plan: "草房回库车", first_train: "22:34", until: "23:37"},
-                        {plan: "通州北关小交路", trains: ["18:03", "18:14"]},
-                        {plan: "通州北关小交路", first_train: "18:23", skip_trains: 2, count: 3}
+                        {plan: "运河商务区小交路", trains: ["18:03", "18:14"]},
+                        {plan: "运河商务区小交路", first_train: "18:23", skip_trains: 2, count: 3}
                     ]
                 },
                 "双休日": {
@@ -352,8 +352,8 @@
                         {plan: "草房回库车", first_train: "18:56", skip_trains: 1, until: "20:34"},
                         {plan: "草房回库车", first_train: "20:43", skip_trains: 1, count: 3},
                         {plan: "草房回库车", first_train: "22:36", until: "23:39"},
-                        {plan: "通州北关小交路", trains: ["18:05", "18:16"]},
-                        {plan: "通州北关小交路", first_train: "18:25", skip_trains: 2, count: 3}
+                        {plan: "运河商务区小交路", trains: ["18:05", "18:16"]},
+                        {plan: "运河商务区小交路", first_train: "18:25", skip_trains: 2, count: 3}
                     ]
                 },
                 "双休日": {
@@ -486,8 +486,8 @@
                         {plan: "草房回库车", first_train: "18:59", skip_trains: 1, until: "20:36"},
                         {plan: "草房回库车", first_train: "20:45", skip_trains: 1, count: 3},
                         {plan: "草房回库车", first_train: "22:39", until: "23:42"},
-                        {plan: "通州北关小交路", trains: ["18:08", "18:19"]},
-                        {plan: "通州北关小交路", first_train: "18:28", skip_trains: 2, count: 3}
+                        {plan: "运河商务区小交路", trains: ["18:08", "18:19"]},
+                        {plan: "运河商务区小交路", first_train: "18:28", skip_trains: 2, count: 3}
                     ]
                 },
                 "双休日": {
@@ -621,8 +621,8 @@
                         {plan: "草房回库车", first_train: "19:01", skip_trains: 1, until: "20:39"},
                         {plan: "草房回库车", first_train: "20:48", skip_trains: 1, count: 3},
                         {plan: "草房回库车", first_train: "22:41", until: "23:45"},
-                        {plan: "通州北关小交路", trains: ["18:11", "18:22"]},
-                        {plan: "通州北关小交路", first_train: "18:30", skip_trains: 2, count: 3}
+                        {plan: "运河商务区小交路", trains: ["18:11", "18:22"]},
+                        {plan: "运河商务区小交路", first_train: "18:30", skip_trains: 2, count: 3}
                     ]
                 },
                 "双休日": {
@@ -755,8 +755,8 @@
                         {plan: "草房回库车", first_train: "19:04", skip_trains: 1, until: "20:42"},
                         {plan: "草房回库车", first_train: "20:51", skip_trains: 1, count: 3},
                         {plan: "草房回库车", first_train: "22:44", until: "23:48"},
-                        {plan: "通州北关小交路", trains: ["18:14", "18:24"]},
-                        {plan: "通州北关小交路", first_train: "18:33", skip_trains: 2, count: 3}
+                        {plan: "运河商务区小交路", trains: ["18:14", "18:24"]},
+                        {plan: "运河商务区小交路", first_train: "18:33", skip_trains: 2, count: 3}
                     ]
                 },
                 "双休日": {
@@ -890,8 +890,8 @@
                         {plan: "草房回库车", first_train: "20:54", skip_trains: 1, count: 3},
                         {plan: "草房回库车", first_train: "22:47", until: "23:51"},
                         {plan: "特别快速", trains: ["12:30"]},
-                        {plan: "通州北关小交路", trains: ["18:17", "18:27"]},
-                        {plan: "通州北关小交路", first_train: "18:36", skip_trains: 2, count: 3}
+                        {plan: "运河商务区小交路", trains: ["18:17", "18:27"]},
+                        {plan: "运河商务区小交路", first_train: "18:36", skip_trains: 2, count: 3}
                     ]
                 },
                 "双休日": {
@@ -1029,8 +1029,8 @@
                         {plan: "草房回库车", first_train: "20:56", skip_trains: 1, count: 3},
                         {plan: "草房回库车", first_train: "22:49", until: "23:54"},
                         {plan: "特别快速", trains: ["12:33"]},
-                        {plan: "通州北关小交路", trains: ["18:19", "18:30"]},
-                        {plan: "通州北关小交路", first_train: "18:38", skip_trains: 2, count: 3}
+                        {plan: "运河商务区小交路", trains: ["18:19", "18:30"]},
+                        {plan: "运河商务区小交路", first_train: "18:38", skip_trains: 2, count: 3}
                     ]
                 },
                 "双休日": {
@@ -1160,8 +1160,8 @@
                         {plan: "草房回库车", first_train: "20:59", skip_trains: 1, count: 3},
                         {plan: "草房回库车", first_train: "22:52", until: "23:56"},
                         {plan: "特别快速", trains: ["12:35"]},
-                        {plan: "通州北关小交路", trains: ["18:22", "18:32"]},
-                        {plan: "通州北关小交路", first_train: "18:41", skip_trains: 2, count: 3}
+                        {plan: "运河商务区小交路", trains: ["18:22", "18:32"]},
+                        {plan: "运河商务区小交路", first_train: "18:41", skip_trains: 2, count: 3}
                     ]
                 },
                 "双休日": {
@@ -1292,8 +1292,8 @@
                         {plan: "草房回库车", first_train: "21:01", skip_trains: 1, count: 3},
                         {plan: "草房回库车", first_train: "22:54", until: "23:58"},
                         {plan: "特别快速", trains: ["12:37"]},
-                        {plan: "通州北关小交路", trains: ["18:24", "18:34"]},
-                        {plan: "通州北关小交路", first_train: "18:43", skip_trains: 2, count: 3}
+                        {plan: "运河商务区小交路", trains: ["18:24", "18:34"]},
+                        {plan: "运河商务区小交路", first_train: "18:43", skip_trains: 2, count: 3}
                     ]
                 },
                 "双休日": {
@@ -1423,8 +1423,8 @@
                         {plan: "草房回库车", first_train: "21:03", skip_trains: 1, count: 3},
                         {plan: "草房回库车", first_train: "22:56", until: "00:00"},
                         {plan: "特别快速", trains: ["12:39"]},
-                        {plan: "通州北关小交路", trains: ["18:26", "18:36"]},
-                        {plan: "通州北关小交路", first_train: "18:45", skip_trains: 2, count: 3}
+                        {plan: "运河商务区小交路", trains: ["18:26", "18:36"]},
+                        {plan: "运河商务区小交路", first_train: "18:45", skip_trains: 2, count: 3}
                     ]
                 },
                 "双休日": {
@@ -1557,8 +1557,8 @@
                         {plan: "草房回库车", first_train: "22:58", until: "00:02"},
                         {plan: "车公庄西始发空车", trains: ["08:49", "09:16", "09:26", "09:43", "22:06"]},
                         {plan: "特别快速", trains: ["12:41"]},
-                        {plan: "通州北关小交路", trains: ["18:28", "18:39"]},
-                        {plan: "通州北关小交路", first_train: "18:47", skip_trains: 2, count: 3}
+                        {plan: "运河商务区小交路", trains: ["18:28", "18:39"]},
+                        {plan: "运河商务区小交路", first_train: "18:47", skip_trains: 2, count: 3}
                     ]
                 },
                 "双休日": {
@@ -1693,8 +1693,8 @@
                         {plan: "草房回库车", first_train: "23:00", until: "00:04"},
                         {plan: "车公庄西始发空车", trains: ["08:51", "09:18", "09:28", "09:45", "22:08"]},
                         {plan: "特别快速", trains: ["12:43"]},
-                        {plan: "通州北关小交路", trains: ["18:30", "18:40"]},
-                        {plan: "通州北关小交路", first_train: "18:49", skip_trains: 2, count: 3}
+                        {plan: "运河商务区小交路", trains: ["18:30", "18:40"]},
+                        {plan: "运河商务区小交路", first_train: "18:49", skip_trains: 2, count: 3}
                     ]
                 },
                 "双休日": {
@@ -1831,8 +1831,8 @@
                         {plan: "草房回库车", first_train: "23:02", until: "00:07"},
                         {plan: "车公庄西始发空车", trains: ["08:53", "09:20", "09:31", "09:47", "22:10"]},
                         {plan: "特别快速", trains: ["12:46"]},
-                        {plan: "通州北关小交路", trains: ["18:32", "18:43"]},
-                        {plan: "通州北关小交路", first_train: "18:52", skip_trains: 2, count: 3}
+                        {plan: "运河商务区小交路", trains: ["18:32", "18:43"]},
+                        {plan: "运河商务区小交路", first_train: "18:52", skip_trains: 2, count: 3}
                     ]
                 },
                 "双休日": {
@@ -1968,8 +1968,8 @@
                         {plan: "草房回库车", first_train: "23:05", until: "00:09"},
                         {plan: "车公庄西始发空车", trains: ["08:56", "09:23", "09:33", "09:50", "22:13"]},
                         {plan: "特别快速", trains: ["12:48"]},
-                        {plan: "通州北关小交路", trains: ["18:35", "18:45"]},
-                        {plan: "通州北关小交路", first_train: "18:54", skip_trains: 2, count: 3}
+                        {plan: "运河商务区小交路", trains: ["18:35", "18:45"]},
+                        {plan: "运河商务区小交路", first_train: "18:54", skip_trains: 2, count: 3}
                     ]
                 },
                 "双休日": {
@@ -2106,8 +2106,8 @@
                         {plan: "草房回库车", first_train: "23:07", until: "00:12"},
                         {plan: "车公庄西始发空车", trains: ["08:58", "09:25", "09:35", "09:52", "22:15"]},
                         {plan: "特别快速", trains: ["12:50"]},
-                        {plan: "通州北关小交路", trains: ["18:37", "18:48"]},
-                        {plan: "通州北关小交路", first_train: "18:56", skip_trains: 2, count: 3}
+                        {plan: "运河商务区小交路", trains: ["18:37", "18:48"]},
+                        {plan: "运河商务区小交路", first_train: "18:56", skip_trains: 2, count: 3}
                     ]
                 },
                 "双休日": {
@@ -2242,8 +2242,8 @@
                         {plan: "草房回库车", first_train: "23:10", until: "00:15"},
                         {plan: "车公庄西始发空车", trains: ["09:01", "09:28", "09:39", "09:55", "22:18"]},
                         {plan: "特别快速", trains: ["12:54"]},
-                        {plan: "通州北关小交路", trains: ["18:40", "18:51"]},
-                        {plan: "通州北关小交路", first_train: "19:00", skip_trains: 2, count: 3}
+                        {plan: "运河商务区小交路", trains: ["18:40", "18:51"]},
+                        {plan: "运河商务区小交路", first_train: "19:00", skip_trains: 2, count: 3}
                     ]
                 },
                 "双休日": {
@@ -2392,8 +2392,8 @@
                         {plan: "草房回库车", first_train: "23:13", until: "00:17"},
                         {plan: "车公庄西始发空车", trains: ["09:04", "09:31", "09:41", "09:58", "22:21"]},
                         {plan: "特别快速", trains: ["12:56"]},
-                        {plan: "通州北关小交路", trains: ["18:43", "18:53"]},
-                        {plan: "通州北关小交路", first_train: "19:02", skip_trains: 2, count: 3}
+                        {plan: "运河商务区小交路", trains: ["18:43", "18:53"]},
+                        {plan: "运河商务区小交路", first_train: "19:02", skip_trains: 2, count: 3}
                     ]
                 },
                 "双休日": {
@@ -2545,8 +2545,8 @@
                         {plan: "草房回库车", first_train: "23:16", until: "00:20"},
                         {plan: "车公庄西始发空车", trains: ["09:07", "09:34", "09:44", "10:00", "22:24"]},
                         {plan: "特别快速", trains: ["12:59"]},
-                        {plan: "通州北关小交路", trains: ["18:45", "18:56"]},
-                        {plan: "通州北关小交路", first_train: "19:05", skip_trains: 2, count: 3}
+                        {plan: "运河商务区小交路", trains: ["18:45", "18:56"]},
+                        {plan: "运河商务区小交路", first_train: "19:05", skip_trains: 2, count: 3}
                     ]
                 },
                 "双休日": {
@@ -2700,8 +2700,8 @@
                         {plan: "草房回库车", first_train: "23:18", until: "00:22"},
                         {plan: "车公庄西始发空车", trains: ["09:09", "09:36", "09:46", "10:02", "22:26"]},
                         {plan: "特别快速", trains: ["13:01"]},
-                        {plan: "通州北关小交路", trains: ["18:47", "18:58"]},
-                        {plan: "通州北关小交路", first_train: "19:07", skip_trains: 2, count: 3}
+                        {plan: "运河商务区小交路", trains: ["18:47", "18:58"]},
+                        {plan: "运河商务区小交路", first_train: "19:07", skip_trains: 2, count: 3}
                     ]
                 },
                 "双休日": {
@@ -2852,8 +2852,8 @@
                         {plan: "草房回库车", first_train: "23:20", until: "00:25"},
                         {plan: "车公庄西始发空车", trains: ["09:11", "09:38", "09:49", "10:05", "22:28"]},
                         {plan: "特别快速", trains: ["13:04"]},
-                        {plan: "通州北关小交路", trains: ["18:50", "19:01"]},
-                        {plan: "通州北关小交路", first_train: "19:09", skip_trains: 2, count: 3}
+                        {plan: "运河商务区小交路", trains: ["18:50", "19:01"]},
+                        {plan: "运河商务区小交路", first_train: "19:09", skip_trains: 2, count: 3}
                     ]
                 },
                 "双休日": {
@@ -3004,8 +3004,8 @@
                         {plan: "草房回库车", first_train: "23:23", until: "00:28"},
                         {plan: "车公庄西始发空车", trains: ["09:14", "09:41", "09:52", "10:08", "22:31"]},
                         {plan: "特别快速", trains: ["13:06"]},
-                        {plan: "通州北关小交路", trains: ["18:53", "19:04"]},
-                        {plan: "通州北关小交路", first_train: "19:12", skip_trains: 2, count: 3}
+                        {plan: "运河商务区小交路", trains: ["18:53", "19:04"]},
+                        {plan: "运河商务区小交路", first_train: "19:12", skip_trains: 2, count: 3}
                     ]
                 },
                 "双休日": {
@@ -3155,8 +3155,8 @@
                         {plan: "草房回库车", first_train: "23:25", until: "00:30"},
                         {plan: "车公庄西始发空车", trains: ["09:16", "09:43", "09:54", "10:10", "22:33"]},
                         {plan: "特别快速", trains: ["13:07"]},
-                        {plan: "通州北关小交路", trains: ["18:55", "19:06"]},
-                        {plan: "通州北关小交路", first_train: "19:15", skip_trains: 2, count: 3}
+                        {plan: "运河商务区小交路", trains: ["18:55", "19:06"]},
+                        {plan: "运河商务区小交路", first_train: "19:15", skip_trains: 2, count: 3}
                     ]
                 },
                 "双休日": {
@@ -3308,8 +3308,8 @@
                         {plan: "草房回库车", first_train: "23:31", until: "00:34"},
                         {plan: "车公庄西始发空车", trains: ["09:21", "09:49", "09:59", "10:15", "22:39"]},
                         {plan: "特别快速", trains: ["13:12"]},
-                        {plan: "通州北关小交路", trains: ["19:00", "19:11"]},
-                        {plan: "通州北关小交路", first_train: "19:20", skip_trains: 2, count: 3}
+                        {plan: "运河商务区小交路", trains: ["19:00", "19:11"]},
+                        {plan: "运河商务区小交路", first_train: "19:20", skip_trains: 2, count: 3}
                     ]
                 },
                 "双休日": {
@@ -3461,8 +3461,8 @@
                         {plan: "草房回库车", first_train: "23:33", until: "00:37"},
                         {plan: "车公庄西始发空车", trains: ["09:24", "09:51", "10:01", "10:17", "22:41"]},
                         {plan: "特别快速", trains: ["13:13"]},
-                        {plan: "通州北关小交路", trains: ["19:02", "19:13"]},
-                        {plan: "通州北关小交路", first_train: "19:22", skip_trains: 2, count: 3}
+                        {plan: "运河商务区小交路", trains: ["19:02", "19:13"]},
+                        {plan: "运河商务区小交路", first_train: "19:22", skip_trains: 2, count: 3}
                     ]
                 },
                 "双休日": {
@@ -3613,8 +3613,8 @@
                         {plan: "草房回库车", first_train: "23:35", until: "00:39"},
                         {plan: "车公庄西始发空车", trains: ["09:26", "09:53", "10:04", "10:20", "22:43"]},
                         {plan: "特别快速", trains: ["13:15"]},
-                        {plan: "通州北关小交路", trains: ["19:05", "19:16"]},
-                        {plan: "通州北关小交路", first_train: "19:25", skip_trains: 2, count: 3}
+                        {plan: "运河商务区小交路", trains: ["19:05", "19:16"]},
+                        {plan: "运河商务区小交路", first_train: "19:25", skip_trains: 2, count: 3}
                     ]
                 },
                 "双休日": {
@@ -3771,8 +3771,8 @@
                         {plan: "草房回库车", first_train: "23:38", until: "00:42"},
                         {plan: "车公庄西始发空车", trains: ["09:29", "09:56", "10:06", "10:22", "22:46"]},
                         {plan: "特别快速", trains: ["13:16"]},
-                        {plan: "通州北关小交路", trains: ["19:07", "19:18"]},
-                        {plan: "通州北关小交路", first_train: "19:27", skip_trains: 2, count: 3}
+                        {plan: "运河商务区小交路", trains: ["19:07", "19:18"]},
+                        {plan: "运河商务区小交路", first_train: "19:27", skip_trains: 2, count: 3}
                     ]
                 },
                 "双休日": {
@@ -3911,8 +3911,8 @@
                         {plan: "车公庄西始发空车", trains: ["09:32", "22:49"]},
                         {plan: "特别快速", trains: ["13:19"]},
                         {plan: "朝阳门始发空车", first_train: "18:15", skip_trains: 3, count: 3},
-                        {plan: "通州北关小交路", trains: ["19:11", "19:21"]},
-                        {plan: "通州北关小交路", first_train: "19:30", skip_trains: 1, count: 3}
+                        {plan: "运河商务区小交路", trains: ["19:11", "19:21"]},
+                        {plan: "运河商务区小交路", first_train: "19:30", skip_trains: 1, count: 3}
                     ]
                 },
                 "双休日": {
@@ -3985,7 +3985,7 @@
                 }
             }
         },
-        "通州北关": {
+        "运河商务区": {
             "东行": {
                 "工作日": {
                     schedule: [
@@ -4030,8 +4030,8 @@
                         {plan: "车公庄西始发空车", trains: ["09:35", "22:52"]},
                         {plan: "特别快速", trains: ["13:21"]},
                         {plan: "朝阳门始发空车", first_train: "18:19", skip_trains: 3, count: 3},
-                        {plan: "通州北关小交路", trains: ["19:15", "19:25"]},
-                        {plan: "通州北关小交路", first_train: "19:34", skip_trains: 1, count: 3}
+                        {plan: "运河商务区小交路", trains: ["19:15", "19:25"]},
+                        {plan: "运河商务区小交路", first_train: "19:34", skip_trains: 1, count: 3}
                     ]
                 },
                 "双休日": {
