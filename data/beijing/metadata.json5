@@ -475,6 +475,25 @@
             {from: "14号线", to: "19号线", minutes: 2.5, distance: 160, stairs: 132},
             {from: "19号线", to: "14号线", minutes: 3.5, distance: 170, stairs: 217}
         ],
+        // 参考：
+        "管庄": [
+            {from: "1号线", to: "22号线", minutes: 4}
+        ],
+        // 参考：
+        "运河商务区": [
+            {from: "6号线", to: "22号线", minutes: 0.5},
+            {from: "22号线", to: "6号线", minutes: 1.5}
+            // 节点6->22
+        ],
+        // 参考：
+        "北运河东": [
+            {from: "6号线", to: "22号线", minutes: 6}
+        ],
+        // 参考：
+        "红庙": [
+            {from: "14号线", from_direction: "东北行", to: "22号线", minutes: 2.5},
+            {from: "14号线", from_direction: "西南行", to: "22号线", minutes: 4}
+        ],
         "次渠": [
             {from: "17号线", to: "亦庄线", minutes: 1.5, distance: 20, stairs: 124}
         ],

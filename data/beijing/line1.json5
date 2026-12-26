@@ -33,7 +33,7 @@
         {name: "高碑店", dist: 1375},
         {name: "传媒大学", dist: 2002, aliases: ["Communication University of China"]},
         {name: "双桥", dist: 1894},
-        {name: "管庄", dist: 1912},
+        {name: "管庄", dist: 1912, aliases: ["Guaanzhuang"]},
         {name: "八里桥", dist: 1763},
         {name: "通州北苑", dist: 1700},
         {name: "果园", dist: 1465},
