@@ -470,29 +470,32 @@
             // 节点12->19
         ],
         // 参考：https://www.bilibili.com/video/BV13Y411f7Tb/
-        // 19-14新通道：https://www.bilibili.com/video/BV1b8BaBiE1d
+        // 19-14新通道：https://www.bilibili.com/video/BV1b8BaBiE1d/
         "景风门": [
             {from: "14号线", to: "19号线", minutes: 2.5, distance: 160, stairs: 132},
             {from: "19号线", to: "14号线", minutes: 3.5, distance: 170, stairs: 217}
         ],
-        // 参考：
+        // 参考：https://www.bilibili.com/video/BV113SJzgErG/
+        // 双向用时基本一致。叠落站台罚0.5分钟
         "管庄": [
-            {from: "1号线", to: "22号线", minutes: 4}
+            {from: "1号线", to: "22号线", to_direction: "西行", minutes: 3.5},
+            {from: "1号线", to: "22号线", to_direction: "东行", minutes: 4}
         ],
-        // 参考：
+        // 参考：https://www.bilibili.com/video/BV1UcSLzhEJq/
         "运河商务区": [
             {from: "6号线", to: "22号线", minutes: 0.5},
             {from: "22号线", to: "6号线", minutes: 1.5}
             // 节点6->22
         ],
-        // 参考：
+        // 参考：https://www.bilibili.com/video/BV1dyS5zGEEW/
         "北运河东": [
             {from: "6号线", to: "22号线", minutes: 6}
         ],
-        // 参考：
+        // 参考(东北行)：https://www.bilibili.com/video/BV1QQS5zqEfW/
+        // 参考(西南行)：https://www.bilibili.com/video/BV1KJS5z8EyH/
+        // 路线完全不同但是时间几乎一样，因此不做区分
         "红庙": [
-            {from: "14号线", from_direction: "东北行", to: "22号线", minutes: 2.5},
-            {from: "14号线", from_direction: "西南行", to: "22号线", minutes: 4}
+            {from: "14号线", to: "22号线", minutes: 2.5}
         ],
         "次渠": [
             {from: "17号线", to: "亦庄线", minutes: 1.5, distance: 20, stairs: 124}
