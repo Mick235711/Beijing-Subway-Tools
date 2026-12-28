@@ -22,8 +22,8 @@ def main() -> None:
     """ Main function """
     def append_arg(parser: argparse.ArgumentParser) -> None:
         """ Append more arguments """
-        parser.add_argument("-d", "--data-source", choices=["station", "distance"],
-                            default="station", help="Shortest path criteria")
+        parser.add_argument("-d", "--data-source", choices=["station", "distance"], default="station",
+                            help="Shortest path criteria")
 
     args = map_args(append_arg, multi_source=False, include_limits=False,
                     have_single=True, have_express=False, have_edge=False)

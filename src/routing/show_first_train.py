@@ -83,8 +83,8 @@ def output_line(line: Line, direction: str, date_group: DateGroup, full_mode: Fu
 def main() -> None:
     """ Main function """
     parser = argparse.ArgumentParser()
-    parser.add_argument("-m", "--mode", choices=["station", "line"],
-                        default="station", help="First/Last Train Mode")
+    parser.add_argument("-m", "--mode", choices=["station", "line"], default="station",
+                        help="First/Last Train Mode")
     parser.add_argument("--full-mode", choices=["direction", "true_full"], default="direction",
                         help="Only include train that runs the full journey")
     args = parser.parse_args()

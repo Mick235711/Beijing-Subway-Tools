@@ -1242,7 +1242,7 @@ Waiting time: 2.5 minutes
 ### [`exotic_path.py`](/src/dist_graph/exotic_path.py): Find the weirdest path in a network
 ```
 usage: exotic_path.py [-h] [-n LIMIT_NUM] [-i INCLUDE_LINES | -x EXCLUDE_LINES] [--exclude-virtual [{none,all,base,compare}]] [--exclude-single] [--exclude-edge] [--include-express [{none,all,base,compare}]]
-                      [-p {all,line}] [-d {time,station,distance,fare}] [-c {time,station,distance,fare}] [--delta-metric DELTA_METRIC]
+                      [-p {all,line}] [-d {time,recommended,less_transfer,station,distance,fare}] [-c {time,recommended,less_transfer,station,distance,fare}] [--delta-metric DELTA_METRIC]
 
 options:
   -h, --help            show this help message and exit
@@ -1260,9 +1260,9 @@ options:
                         Include non-essential use of express lines
   -p, --pair-source {all,line}
                         Station pair source
-  -d, --data-source {time,station,distance,fare}
+  -d, --data-source {time,recommended,less_transfer,station,distance,fare}
                         Path criteria
-  -c, --compare-against {time,station,distance,fare}
+  -c, --compare-against {time,recommended,less_transfer,station,distance,fare}
                         Criteria to be compare against
   --delta-metric DELTA_METRIC
                         Delta metric
@@ -2823,7 +2823,7 @@ Drawing contours done! Saving...
 ### [`draw_path.py`](/src/graph/draw_path.py): Draw shortest paths on map
 ```
 usage: draw_path.py [-h] [-s LIMIT_START] [-e LIMIT_END] [-c COLOR_MAP] [-o OUTPUT] [--dpi DPI] [-i INCLUDE_LINES | -x EXCLUDE_LINES] [--exclude-virtual] [--exclude-edge] [--include-express] [--exclude-single]
-                    [--strategy {kth,avg,longest}] [-k NUM_PATH] [-d {time,station,distance,fare}] [--longest-args LONGEST_ARGS] [--exclude-next-day]
+                    [--strategy {kth,avg,longest}] [-k NUM_PATH] [-d {time,recommended,less_transfer,station,distance,fare}] [--longest-args LONGEST_ARGS] [--exclude-next-day]
 
 options:
   -h, --help            show this help message and exit
@@ -2847,7 +2847,7 @@ options:
                         Strategy for combining station data
   -k, --num-path NUM_PATH
                         Show first k path (kth) / Split into k paths (longest)
-  -d, --data-source {time,station,distance,fare}
+  -d, --data-source {time,recommended,less_transfer,station,distance,fare}
                         Shortest path criteria
   --longest-args LONGEST_ARGS
                         Arguments to pass to longest_path.py
@@ -3315,7 +3315,7 @@ Drawing done! Saving to ../test.png...
 ### [`draw_congestion.py`](/src/graph/draw_congestion.py): Draw and tally congestion stats for a network
 ```
 usage: draw_congestion.py [-h] [-c COLOR_MAP] [-o OUTPUT] [--dpi DPI] [-i INCLUDE_LINES | -x EXCLUDE_LINES] [--exclude-virtual] [--exclude-edge] [--include-express] [--exclude-single] [-n LIMIT_NUM]
-                          [-l LOAD_FACTOR] [--all-direction] [-d {time,station,distance,fare}] [--line-metric {total_passenger,entry_passenger,exit_passenger,transfer_passenger,density_distance,density_station}]
+                          [-l LOAD_FACTOR] [--all-direction] [-d {time,recommended,less_transfer,station,distance,fare}] [--line-metric {total_passenger,entry_passenger,exit_passenger,transfer_passenger,density_distance,density_station}]
                           [--load-metric {passenger,congestion}] [--transfer-source {passing,transfer,line,station_line}] [--data-output DATA_OUTPUT] [--baseline BASELINE]
                           [--baseline-threshold BASELINE_THRESHOLD] [--use-percentage] [--fill-station]
 
@@ -3338,7 +3338,7 @@ options:
   -l, --load-factor LOAD_FACTOR
                         Load factor for each path
   --all-direction       Specify whether load & transfer stats source have direction
-  -d, --data-source {time,station,distance,fare}
+  -d, --data-source {time,recommended,less_transfer,station,distance,fare}
                         Path criteria
   --line-metric {total_passenger,entry_passenger,exit_passenger,transfer_passenger,density_distance,density_station}
                         Line sort criteria

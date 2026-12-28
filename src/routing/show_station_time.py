@@ -368,8 +368,8 @@ def main() -> None:
         "--equal-on", choices=["time", "station", "distance", "fare", "max", "min"],
         help="Show top equal-time stations"
     )
-    parser.add_argument("-b", "--sort-by", choices=["min", "max", "range"],
-                        default="range", help="Sort by this column")
+    parser.add_argument("-b", "--sort-by", choices=["min", "max", "range"], default="range",
+                        help="Sort by this column")
     parser.add_argument("--all-stations", action="store_true",
                         help="Consider all stations instead of just furthest ones")
     args = parser.parse_args()

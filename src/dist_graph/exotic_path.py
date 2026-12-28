@@ -15,8 +15,7 @@ from tqdm import tqdm
 
 from src.bfs.avg_shortest_time import PathInfo, path_shorthand
 from src.bfs.bfs import total_transfer, expand_path, single_bfs, get_result
-from src.bfs.common import Path
-from src.bfs.common import to_abstract
+from src.bfs.common import PATH_CRITERIA, TIMETABLE_CRITERIA, Path, to_abstract
 from src.city.ask_for_city import ask_for_date, ask_for_time
 from src.city.city import City
 from src.city.line import Line, station_full_name
@@ -41,6 +40,9 @@ def all_station_bfs(
 ) -> dict[str, dict[str, dict[int, PathInfo]]]:
     """ Run BFS through all stations with a specific starting time """
     results: dict[str, dict[str, dict[int, PathInfo]]] = {}
+    if data_source in ("recommended", "less_transfer"):
+        # TODO: took too long to compute each pair's best route
+        assert False, data_source
     if data_source != "time":
         assert data_source in ["station", "distance", "fare"], data_source
         assert graph is not None, graph
@@ -105,11 +107,12 @@ def all_path(
     exclude_edge: bool = False, include_express: bool = False
 ) -> dict[str, dict[str, PathInfo]]:
     """ Get all station's shortest path dict, with real trains """
-    if data_source == "time":
+    if data_source in TIMETABLE_CRITERIA:
         inner_result = all_station_bfs(
             city, stations, train_dict, through_dict, city.transfers,
             {} if exclude_virtual else city.virtual_transfers,
-            start_date, {(start_time, start_day)}, exclude_edge=exclude_edge, include_express=include_express
+            start_date, {(start_time, start_day)}, data_source=data_source,
+            exclude_edge=exclude_edge, include_express=include_express
         )
         result_dict: dict[str, dict[str, PathInfo]] = {}
         for from_station, inner_to_dict in inner_result.items():
@@ -193,14 +196,17 @@ def print_paths(
     path_basis: dict[str, dict[str, PathInfo]], path_compare: dict[str, dict[str, PathInfo]],
     lines: dict[str, Line], exclude_stations: set[str], start_date: date,
     through_dict: dict[ThroughSpec, list[ThroughTrain]], fare_rules: Fare | None = None,
-    *, pair_source: Literal["line", "all"] = "all", delta_metric: str | list[str] = "comprehensive", limit_num: int = 5
+    *, pair_source: Literal["line", "all"] = "all", delta_metric: str | list[str] = "comprehensive", limit_num: int = 5,
+    allow_missing: bool = False
 ) -> None:
     """ Print sorted path deltas """
     data: list[tuple[str, str, Path, Path, list[float]]] = []
     for from_station, to_dict in path_basis.items():
         for to_station, path_info_basis in to_dict.items():
-            if to_station not in path_compare[from_station]:
-                assert to_station in exclude_stations, (from_station, to_station, exclude_stations)
+            if from_station == to_station:
+                continue
+            if to_station not in path_compare.get(from_station, {}):
+                assert allow_missing or to_station in exclude_stations, (from_station, to_station, exclude_stations)
                 continue
             if pair_source == "line" and len(path_info_basis[1]) != 1:
                 continue
@@ -230,19 +236,18 @@ def main() -> None:
     """ Main function """
     def append_arg(parser: argparse.ArgumentParser) -> None:
         """ Append more arguments """
-        supported = ["time", "station", "distance", "fare"]
         parser.add_argument("--exclude-virtual", nargs="?", const="all", default="none",
                             choices=["none", "all", "base", "compare"], help="Exclude virtual transfers")
         parser.add_argument("--exclude-single", action="store_true", help="Exclude single-direction lines")
         parser.add_argument("--exclude-edge", action="store_true", help="Require an extra minute before transfer boarding")
         parser.add_argument("--include-express", nargs="?", const="all", default="none",
                             choices=["none", "all", "base", "compare"], help="Include non-essential use of express lines")
-        parser.add_argument("-p", "--pair-source", choices=["all", "line"],
-                            default="all", help="Station pair source")
-        parser.add_argument("-d", "--data-source", choices=supported,
-                            default="time", help="Path criteria")
-        parser.add_argument("-c", "--compare-against", choices=supported,
-                            default="fare", help="Criteria to be compare against")
+        parser.add_argument("-p", "--pair-source", choices=["all", "line"], default="all",
+                            help="Station pair source")
+        parser.add_argument("-d", "--data-source", choices=PATH_CRITERIA, default="time",
+                            help="Path criteria")
+        parser.add_argument("-c", "--compare-against", choices=PATH_CRITERIA, default="fare",
+                            help="Criteria to be compare against")
         parser.add_argument("--delta-metric", default="comprehensive", help="Delta metric")
 
     _, args, city, _ = parse_args(append_arg, include_passing_limit=False, include_train_ctrl=False)
@@ -253,8 +258,10 @@ def main() -> None:
     if ("fare" in [args.data_source, args.compare_against] or "fare" in delta_metric) and city.fare_rules is None:
         print("Error: no fare rules defined for this city!")
         return
-    if args.include_express != "none" and "time" not in [args.data_source, args.compare_against]:
-        print("Warning: --include-express ignored in non-time mode.")
+    if args.include_express != "none" and not any(
+        source in TIMETABLE_CRITERIA for source in (args.data_source, args.compare_against)
+    ):
+        print("Warning: --include-express ignored in non-timetable mode.")
     start_date = ask_for_date()
     start_time, start_day = ask_for_time()
 
@@ -286,8 +293,12 @@ def main() -> None:
     exclude_stations: set[str] = set()
     if args.compare_against == "fare":
         exclude_stations = {x[0] for x in city.virtual_transfers.keys()} | {x[1] for x in city.virtual_transfers.keys()}
-    print_paths(paths_basis, paths_compare, city.lines, exclude_stations, start_date, through_dict, city.fare_rules,
-                pair_source=args.pair_source, delta_metric=delta_metric, limit_num=args.limit_num)
+    print_paths(
+        paths_basis, paths_compare, city.lines, exclude_stations, start_date, through_dict, city.fare_rules,
+        pair_source=args.pair_source, delta_metric=delta_metric, limit_num=args.limit_num, allow_missing=any(
+            source in ("recommended", "less_transfer") for source in (args.data_source, args.compare_against)
+        )
+    )
 
 
 # Call main

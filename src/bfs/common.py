@@ -1,11 +1,18 @@
 #!/usr/bin/env python
 # -*- coding: utf-8 -*-
 
-""" Common type definition for BFS Paths """
+""" Common types and criteria for BFS paths """
 
 # Libraries
 from src.city.transfer import TransferSpec, TransferData
 from src.routing.train import Train
+
+# Route selection and timetable-based route selection criteria.
+PATH_CRITERIA = ("time", "recommended", "less_transfer", "station", "distance", "fare")
+TIMETABLE_CRITERIA = ("time", "recommended", "less_transfer")
+
+# Statistics computed for average shortest paths, in result-tuple order.
+DATA_CRITERIA = ("time", "stddev", "transfer", "station", "distance", "fare", "max", "min")
 
 # Virtual Transfer Spec: from_station, to_station, minute, is_special
 VTSpec = tuple[str, str, TransferSpec, TransferData, bool]

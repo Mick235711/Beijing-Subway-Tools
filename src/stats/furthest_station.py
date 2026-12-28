@@ -57,10 +57,10 @@ def main() -> None:
     """ Main function """
     parser = argparse.ArgumentParser()
     parser.add_argument("-n", "--limit-num", type=int, help="Limit number of output", default=5)
-    parser.add_argument("-d", "--data-source", choices=["station", "distance"],
-                        default="station", help="Shortest path criteria")
-    parser.add_argument("-b", "--sort-by", choices=["sum", "stddev", "shortest", "longest"],
-                        default="sum", help="Sort by this column")
+    parser.add_argument("-d", "--data-source", choices=["station", "distance"], default="station",
+                        help="Shortest path criteria")
+    parser.add_argument("-b", "--sort-by", choices=["sum", "stddev", "shortest", "longest"], default="sum",
+                        help="Sort by this column")
     parser.add_argument("-r", "--reverse", action="store_true", help="Reverse sorting")
     shortest_path_args(parser, have_single=True, have_express=False, have_edge=False)
     args = parser.parse_args()

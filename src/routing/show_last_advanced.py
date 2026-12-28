@@ -442,8 +442,8 @@ def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("-m", "--mode", choices=["station", "train"], default="station",
                         help="Selection Mode")
-    parser.add_argument("--output-format", choices=["long", "short"],
-                        default="short", help="Display Format")
+    parser.add_argument("--output-format", choices=["long", "short"], default="short",
+                        help="Display Format")
     parser.add_argument("--exclude-edge", action="store_true", help="Require an extra minute before transfer boarding")
     parser.add_argument("--exclude-virtual", action="store_true", help="Exclude virtual transfers")
     parser.add_argument("--full-mode", choices=["direction", "true_full"],

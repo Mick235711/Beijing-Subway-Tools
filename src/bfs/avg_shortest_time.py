@@ -15,7 +15,7 @@ from typing import Literal
 from tqdm import tqdm
 
 from src.bfs.bfs import bfs_wrap, get_all_trains_single, BFSResult, total_transfer, expand_path, get_result
-from src.bfs.common import AbstractPath, Path, to_abstract
+from src.bfs.common import AbstractPath, DATA_CRITERIA, Path, to_abstract
 from src.bfs.score import ScoreCalculator
 from src.city.ask_for_city import ask_for_city, ask_for_station, ask_for_date, ask_for_station_list
 from src.city.city import City
@@ -125,9 +125,6 @@ def all_time_bfs(
     for station, paths in results.items():
         results[station] = reconstruct_paths(paths)
     return results
-
-
-data_criteria = ["time", "stddev", "transfer", "station", "distance", "fare", "max", "min"]
 
 
 def calculate_shortest(
@@ -360,8 +357,8 @@ def avg_shortest_args(parser: argparse.ArgumentParser, *, include_limits: bool =
     if include_limits:
         parser.add_argument("-s", "--limit-start", help="Limit start time of the search")
         parser.add_argument("-e", "--limit-end", help="Limit end time of the search")
-    parser.add_argument("-d", "--data-source", choices=data_criteria,
-                        default="time", help="Station sort criteria")
+    parser.add_argument("-d", "--data-source", choices=DATA_CRITERIA, default="time",
+                        help="Station sort criteria")
     group = parser.add_mutually_exclusive_group()
     group.add_argument("-v", "--verbose", action="store_true", help="Increase verbosity")
     group.add_argument("-p", "--show-path", action="store_true", help="Show detailed path")
@@ -423,7 +420,7 @@ def find_avg_paths(
         exclude_virtual=args.exclude_virtual, exclude_edge=args.exclude_edge, include_express=args.include_express,
     )
     result_dict = dict(sorted(result_dict.items(),
-                              key=lambda x: (x[1][data_criteria.index(args.data_source)], x[1][0], to_pinyin(x[0])[0])))
+                              key=lambda x: (x[1][DATA_CRITERIA.index(args.data_source)], x[1][0], to_pinyin(x[0])[0])))
 
     result: list[tuple[str, list[tuple[float, AbstractPath, list[PathInfo]]]]] = []
     for i, (station, data) in enumerate(result_dict.items()):

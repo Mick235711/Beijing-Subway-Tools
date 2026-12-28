@@ -17,7 +17,8 @@ from PIL import Image, ImageDraw
 from matplotlib.colors import LinearSegmentedColormap, Colormap, LogNorm, SymLogNorm
 from scipy.interpolate import griddata  # type: ignore
 
-from src.bfs.avg_shortest_time import shortest_in_city, shortest_path_args, data_criteria
+from src.bfs.avg_shortest_time import shortest_in_city, shortest_path_args
+from src.bfs.common import DATA_CRITERIA
 from src.city.ask_for_city import ask_for_map
 from src.city.city import City
 from src.common.common import parse_comma
@@ -40,8 +41,8 @@ def map_args(
     parser.add_argument("-c", "--color-map", help="Override default colormap")
     parser.add_argument("-o", "--output", help="Output path", default="../processed.png")
     if multi_source:
-        parser.add_argument("-d", "--data-source", choices=data_criteria,
-                            default="time", help="Graph data source")
+        parser.add_argument("-d", "--data-source", choices=DATA_CRITERIA, default="time",
+                            help="Graph data source")
     parser.add_argument("--dpi", type=int, help="DPI of output image", default=100)
 
     if contour_args:
@@ -330,7 +331,7 @@ def get_map_data(
         include_lines=args.include_lines, exclude_lines=args.exclude_lines,
         exclude_virtual=args.exclude_virtual, exclude_edge=args.exclude_edge, include_express=args.include_express
     )
-    data_index = data_criteria.index(args.data_source)
+    data_index = DATA_CRITERIA.index(args.data_source)
     if any(x[data_index] is None for x in result_dict_temp.values()):
         print(f"Error: no {args.data_source} information recorded!")
         sys.exit(1)

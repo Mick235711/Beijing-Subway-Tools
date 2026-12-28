@@ -532,8 +532,8 @@ def longest_args(parser: argparse.ArgumentParser) -> None:
     group.add_argument("-a", "--all", action="store_true", help="Calculate all pairs of ending stations")
     group.add_argument("-c", "--circuit", action="store_true", help="Calculate euler circuit")
     parser.add_argument("--ignore-dists", action="store_true", help="Ignore distances (calculate only stations)")
-    parser.add_argument("--line-requirements", choices=["none", "each", "each_once", "most_once"],
-                        default="none", help="Line requirements for path")
+    parser.add_argument("--line-requirements", choices=["none", "each", "each_once", "most_once"], default="none",
+                        help="Line requirements for path")
     parser.add_argument("--path-mode", choices=["min", "max"], default="max", help="Path selection mode")
     parser.add_argument("--exclude-next-day", action="store_true",
                         help="Exclude path that spans into next day")

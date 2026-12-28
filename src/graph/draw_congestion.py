@@ -17,7 +17,7 @@ from scipy.interpolate import griddata  # type: ignore
 
 from src.bfs.avg_shortest_time import PathInfo
 from src.bfs.bfs import expand_path
-from src.bfs.common import VTSpec
+from src.bfs.common import PATH_CRITERIA, VTSpec
 from src.city.ask_for_city import ask_for_city, ask_for_date, ask_for_time_seq, ask_for_map
 from src.city.city import City
 from src.city.line import Line, station_full_name
@@ -610,16 +610,16 @@ def main() -> None:
         parser.add_argument("-l", "--load-factor", help="Load factor for each path")
         parser.add_argument("--all-direction", action="store_true",
                             help="Specify whether load & transfer stats source have direction")
-        parser.add_argument("-d", "--data-source", choices=["time", "station", "distance", "fare"],
-                            default="time", help="Path criteria")
+        parser.add_argument("-d", "--data-source", choices=PATH_CRITERIA, default="time",
+                            help="Path criteria")
         parser.add_argument("--line-metric", choices=[
             "total_passenger", "entry_passenger", "exit_passenger", "transfer_passenger",
             "density_distance", "density_station"
         ], default="total_passenger", help="Line sort criteria")
-        parser.add_argument("--load-metric", choices=["passenger", "congestion"],
-                            default="passenger", help="Load sort criteria")
-        parser.add_argument("--transfer-source", choices=["passing", "transfer", "line", "station_line"],
-                            default="transfer", help="Specify station or transfer stats source")
+        parser.add_argument("--load-metric", choices=["passenger", "congestion"], default="passenger",
+                            help="Load sort criteria")
+        parser.add_argument("--transfer-source", choices=["passing", "transfer", "line", "station_line"], default="transfer",
+                            help="Specify station or transfer stats source")
         parser.add_argument("--data-output", help="Data output path")
         parser.add_argument("--baseline", help="Comparison baseline")
         parser.add_argument("--baseline-threshold", help="Baseline threshold", type=float, default=0.01)

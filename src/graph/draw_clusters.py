@@ -94,8 +94,8 @@ def main() -> None:
     def append_arg(parser: argparse.ArgumentParser) -> None:
         """ Append more arguments """
         parser.add_argument("-n", "--limit-num", type=int, help="Limit number of output", default=5)
-        parser.add_argument("-d", "--data-source", choices=["station", "distance"],
-                            default="station", help="Cluster size criteria")
+        parser.add_argument("-d", "--data-source", choices=["station", "distance"], default="station",
+                            help="Cluster size criteria")
         parser.add_argument("--exclude-transfer", action="store_true", help="Exclude transfer stations")
         parser.add_argument("--limit-same-line", action="store_true", help="Limit to station on same line")
         parser.add_argument("--max-colors", type=int, default=10, help="Maximum number of colors allowed")

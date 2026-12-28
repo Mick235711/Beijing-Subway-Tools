@@ -14,6 +14,7 @@ from scipy.interpolate import griddata  # type: ignore
 
 from src.bfs.avg_shortest_time import shortest_in_city, print_station_info
 from src.bfs.shortest_path import get_kth_path
+from src.bfs.common import PATH_CRITERIA
 from src.city.ask_for_city import ask_for_map, ask_for_station_pair, ask_for_city, ask_for_date
 from src.city.city import City
 from src.common.common import split_n
@@ -224,8 +225,8 @@ def main() -> None:
                             help="Strategy for combining station data")
         parser.add_argument("-k", "--num-path", type=int,
                             help="Show first k path (kth) / Split into k paths (longest)")
-        parser.add_argument("-d", "--data-source", choices=["time", "station", "distance", "fare"],
-                            default="time", help="Shortest path criteria")
+        parser.add_argument("-d", "--data-source", choices=PATH_CRITERIA, default="time",
+                            help="Shortest path criteria")
         parser.add_argument("--longest-args", help="Arguments to pass to longest_path.py")
         parser.add_argument("--exclude-next-day", action="store_true",
                             help="Exclude path that spans into next day")

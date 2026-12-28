@@ -9,7 +9,8 @@ import sys
 
 import questionary
 
-from src.bfs.avg_shortest_time import data_criteria, find_avg_paths
+from src.bfs.avg_shortest_time import find_avg_paths
+from src.bfs.common import DATA_CRITERIA
 from src.bfs.bfs import Path, BFSOptions, bfs, get_result, remove_unnecessary_train_changes
 from src.bfs.common import to_abstract
 from src.bfs.k_shortest_path import merge_path
@@ -224,7 +225,7 @@ def add_by_kth(city: City, args: argparse.Namespace, *, with_intermediate: bool 
 def add_by_avg(city: City, args: argparse.Namespace) -> list[Route]:
     """ Add routes by the percentage of shortest path """
     local_args = argparse.Namespace(**vars(args))
-    choices = [x.capitalize() for x in data_criteria]
+    choices = [x.capitalize() for x in DATA_CRITERIA]
     if city.fare_rules is None:
         choices = [x for x in choices if x.lower() != "fare"]
     data_source = questionary.select(
@@ -235,8 +236,8 @@ def add_by_avg(city: City, args: argparse.Namespace) -> list[Route]:
     local_args.data_source = data_source.lower()
 
     verbosity = questionary.select(
-        "Please select the verbosity of output:", choices=["One-line", "Percentage only", "Show min/max"],
-        default="Show min/max"
+        "Please select the verbosity of output:",
+        choices=["One-line", "Percentage only", "Show min/max"], default="Show min/max"
     ).ask()
     if verbosity is None:
         sys.exit(0)

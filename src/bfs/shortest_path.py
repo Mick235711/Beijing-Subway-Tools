@@ -11,6 +11,7 @@ from datetime import date, time
 from src.bfs.avg_shortest_time import all_time_bfs, shortest_path_args, PathInfo, path_shorthand
 from src.bfs.bfs import BFSResult, Path, BFSOptions
 from src.bfs.k_shortest_path import k_shortest_path, KBFSOptions
+from src.bfs.common import PATH_CRITERIA
 from src.bfs.scored_path import ScoredPathOptions, scored_paths
 from src.city.ask_for_city import ask_for_city, ask_for_station_pair, ask_for_date, ask_for_time
 from src.city.city import City
@@ -237,10 +238,8 @@ def get_kth_path(
 def main() -> None:
     """ Main function """
     parser = argparse.ArgumentParser()
-    parser.add_argument(
-        "-d", "--data-source", choices=["time", "recommended", "less_transfer", "station", "distance", "fare"],
-        default="time", help="Shortest path criteria"
-    )
+    parser.add_argument("-d", "--data-source", choices=PATH_CRITERIA, default="time",
+                        help="Shortest path criteria")
     parser.add_argument("-k", "--num-path", type=int, help="Show first k path")
     parser.add_argument("--exclude-next-day", action="store_true",
                         help="Exclude path that spans into next day")
