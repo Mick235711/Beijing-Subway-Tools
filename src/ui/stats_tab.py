@@ -1060,14 +1060,14 @@ def draw_circular_radar(
                 start_station, end_station = end_station, start_station
             intersect_time = train.departure_time[last_station]
             radial = 360 * cur_index / total_length
+            start_radius, _ = to_radius(start_time, first_time, use_first=use_first)
             arc = draw_arc(
-                TOTAL_WIDTH / 2, TOTAL_WIDTH / 2,
-                to_radius(start_time, first_time, use_first=use_first)[0],
+                TOTAL_WIDTH / 2, TOTAL_WIDTH / 2, start_radius,
                 to_radius(end_time, first_time, use_first=use_first)[0],
                 radial - 0.5, radial + 0.5
             )
             color = train.line.color or "#333"
-            x1, y1 = to_polar(TOTAL_WIDTH / 2, TOTAL_WIDTH / 2, to_radius(start_time, first_time, use_first=use_first)[0] - text_delta, radial)
+            x1, y1 = to_polar(TOTAL_WIDTH / 2, TOTAL_WIDTH / 2, start_radius - text_delta, radial)
             x2, y2 = to_polar(TOTAL_WIDTH / 2, TOTAL_WIDTH / 2, to_radius(end_time, first_time, use_first=use_first)[0] + text_delta, radial)
             xi, yi = to_polar(TOTAL_WIDTH / 2, TOTAL_WIDTH / 2, to_radius(intersect_time, first_time, use_first=use_first)[0], radial)
 
@@ -1090,7 +1090,7 @@ def draw_circular_radar(
             elements.append(f"""
 <path d="{arc}" fill="{color}" stroke="none" class="cursor-pointer" id="train-arc-{len(trains) - 1}" />
                 """)
-            if show_inner_text and not to_radius(start_time, first_time, use_first=use_first)[1]:
+            if show_inner_text and start_radius > CORE_RADIUS * TOTAL_WIDTH:
                 elements.append(draw_text(
                     x1, y1, radial, start_station,
                     f"fill=\"#333\" font-family=\"monospace\" font-size=\"10\" class=\"cursor-pointer\" id=\"station-{station_mapping[start_station]}\"", is_inner=True
