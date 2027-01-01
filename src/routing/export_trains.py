@@ -67,7 +67,8 @@ def format_schedule_json(
                     if unique_trains:
                         train_key = str(train_index)
                     else:
-                        train_key = generate_train_key(line.index, direction_index, date_group_index, train_index)
+                        # FIXME: better date_group index handling than this
+                        train_key = generate_train_key(line.index, direction_index, date_group_index % 2, train_index)
                     if train_key not in result[line.name][direction][date_group]:
                         result[line.name][direction][date_group][train_key] = []
                     for station, departure_time in train.departure_time.items():

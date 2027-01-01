@@ -116,13 +116,18 @@ through-service, and loop junction stations.
 A date group is a couple of dates where trains are scheduled the same, such as Weekdays, Saturdays, etc.
 The date groups for a line are specified under `date_groups.<group_name>`.
 
-| Key     | Required | Type                     | Default                 | Value                                                                                                                  |
-|---------|----------|--------------------------|-------------------------|------------------------------------------------------------------------------------------------------------------------|
-| aliases | No       | array                    | []                      | Aliases (English) for the group                                                                                        |
-| weekday | No       | array                    | `[1, 2, 3, 4, 5, 6, 7]` | Specify the day of week this group includes.                                                                           |
-| dates   | No       | array                    |                         | Specify the dates (`["2022-02-02", ...]`) this group includes. If present, `weekday`, `from`, and `until` are ignored. |
-| from    | No       | string<br>("yyyy-mm-dd") | Forever                 | The starting date of this group.                                                                                       |
-| until   | No       | string<br>("yyyy-mm-dd") | Forever                 | The ending date of this group.                                                                                         |
+| Key     | Required | Type                     | Default                 | Value                                                                                                                           |
+|---------|----------|--------------------------|-------------------------|---------------------------------------------------------------------------------------------------------------------------------|
+| aliases | No       | array                    | []                      | Aliases (English) for the group                                                                                                 |
+| weekday | No       | array                    | `[1, 2, 3, 4, 5, 6, 7]` | Specify the day of week this group includes.                                                                                    |
+| kinds   | No       | array                    | All kinds               | Any of `"Weekday"`, `"Weekend"`, and `"Holiday"`; a date must match one of the specified kinds.                                 |
+| dates   | No       | array                    |                         | Specify the dates (`["2022-02-02", ...]`) this group includes. If present, `weekday`, `kinds`, `from`, and `until` are ignored. |
+| from    | No       | string<br>("yyyy-mm-dd") | Forever                 | The starting date of this group.                                                                                                |
+| until   | No       | string<br>("yyyy-mm-dd") | Forever                 | The ending date of this group.                                                                                                  |
+
+`kinds` uses the Chinese public-holiday calendar. `Holiday` means an announced holiday-period day,
+`Weekday` includes make-up workdays on weekends, and `Weekend` means an ordinary weekend day.
+If `chinese_calendar` is not available, `Weekday` means Monday–Friday, `Weekend` means Saturday–Sunday, and `Holiday` never matches.
 
 ## Schedule Specification Format
 At a station, direction, or date group, `derive_from: {name: "...", offset: N}` copies the source timetable. `name` defaults to the current station, direction, or date group at the respective level. `offset` is an optional integer number of minutes (default 0, negative values are allowed). At station level the name identifies a station on this line; at direction level it identifies a direction; at date group level it identifies a date group.

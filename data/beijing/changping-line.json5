@@ -53,8 +53,8 @@
         }
     },
     date_groups: {
-        "工作日": {weekday: [1, 2, 3, 4, 5], aliases: ["Weekdays"]},
-        "双休日": {weekday: [6, 7], aliases: ["Weekends"]}
+        "工作日": {kinds: ["Weekday"], aliases: ["Weekdays"]},
+        "双休日": {kinds: ["Weekend", "Holiday"], aliases: ["Weekends"]}
     },
     timetable: {
         "昌平西山口": {

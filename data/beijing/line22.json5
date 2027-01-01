@@ -45,9 +45,9 @@
         }
     },
     date_groups: {
-        "工作日": {weekday: [1, 2, 3, 4, 5], aliases: ["Weekdays"]},
-        "双休日": {weekday: [6, 7], aliases: ["Weekends"]},
-        "节日": {dates: [], aliases: ["Public Holidays"]}
+        "工作日": {kinds: ["Weekday"], aliases: ["Weekdays"]},
+        "双休日": {kinds: ["Weekend"], aliases: ["Weekends"]},
+        "节日": {kinds: ["Holiday"], aliases: ["Public Holidays"]}
     },
     timetable: {
         "红庙": {
